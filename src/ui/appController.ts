@@ -1099,7 +1099,11 @@ export class AppController {
       const filename = BackupService.buildBackupFilename(new Date());
       const json = BackupService.serializeBackup(this.state);
       const mode = await exportBackupFile(filename, json);
-      this.showToast(mode === 'shared' ? 'Respaldo listo para guardar o compartir' : `Descargado: ${filename}`);
+      if (mode === 'saved') {
+        this.showToast('Respaldo guardado correctamente');
+      } else if (mode === 'downloaded') {
+        this.showToast(`Descargado: ${filename}`);
+      }
     } catch {
       this.showToast('No se pudo exportar el respaldo');
     }

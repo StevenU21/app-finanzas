@@ -1,32 +1,11 @@
-import { Capacitor } from '@capacitor/core';
-import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
-import { Share } from '@capacitor/share';
-
 export async function exportBackupFile(
   filename: string,
   jsonContent: string,
-): Promise<'shared' | 'downloaded'> {
-  if (Capacitor.isNativePlatform()) {
-    await Filesystem.writeFile({
-      path: filename,
-      data: jsonContent,
-      directory: Directory.Cache,
-      encoding: Encoding.UTF8,
-    });
-
-    const { uri } = await Filesystem.getUri({
-      path: filename,
-      directory: Directory.Cache,
-    });
-
-    await Share.share({
-      title: 'Respaldo FinanzaMeta',
-      text: 'Respaldo de datos de FinanzaMeta',
-      url: uri,
-      dialogTitle: 'Guardar o compartir respaldo',
-    });
-
-    return 'shared';
+): Promise<'saved' | 'canceled' | 'downloaded'> {
+  const electronAPI = typeof window !== 'undefined' ? window.electronAPI : undefined;
+  if (electronAPI) {
+    const result = await electronAPI.exportBackup(filename, jsonContent);
+    return result.saved ? 'saved' : 'canceled';
   }
 
   const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8' });
