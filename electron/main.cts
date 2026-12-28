@@ -83,6 +83,10 @@ function registerIpcHandlers(): void {
     return nextWrite;
   });
 
+  ipcMain.handle('app:quit', (): void => {
+    app.quit();
+  });
+
   ipcMain.handle('backup:export', async (_event, payload: unknown): Promise<BackupExportResult> => {
     if (!isBackupExportPayload(payload)) {
       throw new TypeError('Invalid backup export payload.');
@@ -119,6 +123,7 @@ function createMainWindow(): BrowserWindow {
     height: 820,
     minWidth: 900,
     minHeight: 620,
+    fullscreen: true,
     title: 'FinanzaMeta',
     backgroundColor: '#f8fafc',
     autoHideMenuBar: true,

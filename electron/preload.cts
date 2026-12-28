@@ -13,6 +13,7 @@ const electronAPI = {
     ipcRenderer.invoke('storage:write', serialized) as Promise<void>,
   exportBackup: (filename: string, content: string): Promise<BackupExportResult> =>
     ipcRenderer.invoke('backup:export', { filename, content }) as Promise<BackupExportResult>,
+  quitApp: (): Promise<void> => ipcRenderer.invoke('app:quit') as Promise<void>,
 };
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI);

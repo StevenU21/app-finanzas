@@ -70,6 +70,7 @@ const ALL_MODALS: readonly ModalId[] = [
   ModalId.ADD_GOAL,
   ModalId.EXCHANGE_RATE,
   ModalId.RESET,
+  ModalId.EXIT_CONFIRM,
 ];
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -176,8 +177,16 @@ export class AppController {
     );
 
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && this.openModals.size > 0) {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      event.preventDefault();
+      if (this.openModals.has(ModalId.EXIT_CONFIRM)) {
+        this.closeModal(ModalId.EXIT_CONFIRM);
+      } else if (this.openModals.size > 0) {
         this.handleHardwareBack();
+      } else {
+        this.openModal(ModalId.EXIT_CONFIRM);
       }
     });
 
@@ -427,6 +436,13 @@ export class AppController {
           break;
         case 'confirm-import-backup':
           this.handleConfirmImportBackup();
+          break;
+        case 'start-app':
+          this.handleStartApp();
+          break;
+        case 'quit-app':
+        case 'confirm-exit':
+          void this.handleExitApp();
           break;
       }
     });
@@ -936,6 +952,24 @@ export class AppController {
     this.persistAndSetState(FinanceService.deleteGoal(this.state, id));
     this.renderAll();
     this.showToast('Meta eliminada');
+  }
+
+  private handleStartApp(): void {
+    const startScreen = document.getElementById('start-menu-screen');
+    if (startScreen) {
+      startScreen.classList.add('hidden');
+    }
+  }
+
+  private async handleExitApp(): Promise<void> {
+    await this.repository.flush();
+    if (typeof window !== 'undefined' && window.electronAPI) {
+      await window.electronAPI.quitApp();
+      return;
+    }
+    this.closeModal(ModalId.EXIT_CONFIRM);
+    window.close();
+    this.showToast('Cierra la pestaña del navegador para salir');
   }
 
   private handleConfirmReset(): void {

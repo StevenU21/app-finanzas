@@ -9,6 +9,7 @@ export interface ElectronAPI {
   readState(): Promise<string | null>;
   writeState(serialized: string): Promise<void>;
   exportBackup(filename: string, content: string): Promise<ElectronBackupExportResult>;
+  quitApp(): Promise<void>;
 }
 
 declare global {

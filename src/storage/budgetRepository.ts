@@ -66,6 +66,10 @@ export class BudgetRepository {
     return this.saveQueue;
   }
 
+  flush(): Promise<void> {
+    return this.saveQueue;
+  }
+
   private loadFromLocalStorage(): BudgetState | null {
     if (typeof localStorage === 'undefined') {
       return null;
