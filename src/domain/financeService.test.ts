@@ -1,0 +1,171 @@
+import Decimal from 'decimal.js';
+import { describe, expect, it } from 'vitest';
+import { createDefaultBudgetState } from './dtos';
+import { CurrencyCode, ExpenseCategory, IncomeCategory } from './enums';
+import { FinanceService } from './financeService';
+import { MoneyService } from './money';
+
+describe('MoneyService', () => {
+  it('avoids native floating-point drift on decimal addition', () => {
+    const nowIso = '2026-01-01T00:00:00.000Z';
+    const baseState = FinanceService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+    let state =
+      FinanceService.addFixedIncome(
+        baseState,
+        { name: 'Salario', amountDisplay: '1.00', category: IncomeCategory.SALARIO },
+        nowIso,
+      ) ?? baseState;
+    state = FinanceService.addExpense(state, { name: 'Item A', amountDisplay: '0.1' }, nowIso) ?? state;
+    state = FinanceService.addExpense(state, { name: 'Item B', amountDisplay: '0.2' }, nowIso) ?? state;
+
+    const summary = FinanceService.calculateSummary(state);
+    expect(summary.totalExpensesNio).toBe('0.3000');
+    expect(summary.remainingNio).toBe('0.7000');
+    expect(MoneyService.formatDisplay(summary.totalExpensesNio, CurrencyCode.NIO, new Decimal('36.62'))).toBe('C$ 0.3');
+  });
+
+  it('preserves USD -> NIO -> USD round-trip conversion and updates display when rate changes', () => {
+    const rate = new Decimal('36.62');
+    const baseNio = MoneyService.toBaseNio(new Decimal('100'), CurrencyCode.USD, rate);
+    expect(baseNio).toBe('3662.0000');
+
+    const roundTripUsd = MoneyService.fromBaseNio(baseNio, CurrencyCode.USD, rate);
+    expect(roundTripUsd.toFixed(2)).toBe('100.00');
+    expect(MoneyService.formatInputValue(baseNio, CurrencyCode.USD, rate)).toBe('100');
+
+    const newRate = new Decimal('40');
+    expect(MoneyService.formatDisplay(baseNio, CurrencyCode.USD, newRate)).toBe('$ 91.55');
+  });
+});
+
+describe('FinanceService', () => {
+  it('fixes the day-31 month overflow bug in calculateGoalTime', () => {
+    const jan31 = new Date(2026, 0, 31);
+    const timeline = FinanceService.calculateGoalTime('2000', '2000', '0', jan31);
+
+    expect(timeline.completed).toBe(false);
+    expect(timeline.monthsCeil).toBe(1);
+    expect(timeline.label).toBe('1 mes');
+    expect(timeline.dateLabel).toBe('Feb 2026');
+  });
+
+  it('only counts goals as monthly outflow once a contribution is actively recorded', () => {
+    const refNow = new Date(2026, 4, 10, 12, 0, 0); // May 10, 2026
+    const nowIso = refNow.toISOString();
+    let state = FinanceService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+    state =
+      FinanceService.addFixedIncome(
+        state,
+        { name: 'Salario', amountDisplay: '1000', category: IncomeCategory.SALARIO },
+        nowIso,
+      ) ?? state;
+    state = FinanceService.addExpense(state, { name: 'Renta', amountDisplay: '700' }, nowIso) ?? state;
+    state =
+      FinanceService.addGoal(
+        state,
+        { name: 'Laptop', targetDisplay: '2000', monthlyDisplay: '500', savedDisplay: '0' },
+        nowIso,
+      ) ?? state;
+
+    // Before clicking Abonar: planned quota (500) is NOT deducted from remainingNio
+    const beforeAbono = FinanceService.calculateSummary(state, refNow);
+    expect(beforeAbono.totalGoalContributionsNio).toBe('0.0000');
+    expect(beforeAbono.plannedGoalsMonthlyNio).toBe('500.0000');
+    expect(beforeAbono.remainingNio).toBe('300.0000');
+    expect(beforeAbono.isExceeded).toBe(false);
+
+    // After clicking Abonar in May: 500 IS deducted from May's remainingNio (300 - 500 = -200)
+    const goalId = state.goals[0]?.id ?? '';
+    const abonoResult = FinanceService.addMonthSavingToGoal(state, goalId, nowIso);
+    expect(abonoResult).not.toBeNull();
+    const afterAbono = FinanceService.calculateSummary(abonoResult!.state, refNow);
+    expect(afterAbono.totalGoalContributionsNio).toBe('500.0000');
+    expect(afterAbono.totalOutflowNio).toBe('1200.0000');
+    expect(afterAbono.remainingNio).toBe('-200.0000');
+    expect(afterAbono.isExceeded).toBe(true);
+  });
+
+  it('caps saved amount at target and records ISO timestamped contributions', () => {
+    const nowIso = '2026-05-01T12:00:00.000Z';
+    let state = FinanceService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+    state =
+      FinanceService.addGoal(
+        state,
+        { name: 'Audífonos', targetDisplay: '1000', monthlyDisplay: '600', savedDisplay: '500' },
+        nowIso,
+      ) ?? state;
+
+    const goalId = state.goals[0]?.id ?? '';
+    const contribIso = '2026-05-15T09:30:00.000Z';
+    const result = FinanceService.addMonthSavingToGoal(state, goalId, contribIso);
+    expect(result).not.toBeNull();
+    expect(result?.completed).toBe(true);
+    expect(result?.addedNio).toBe('500.0000');
+
+    const updatedGoal = result?.state.goals[0];
+    expect(updatedGoal?.savedNio).toBe('1000.0000');
+    expect(updatedGoal?.contributions).toHaveLength(1);
+    expect(updatedGoal?.contributions[0]?.createdAt).toBe(contribIso);
+    expect(updatedGoal?.contributions[0]?.amountNio).toBe('500.0000');
+  });
+
+  it('adds fixed and variable incomes plus daily expenses with USD conversion and month filtering', () => {
+    const refNow = new Date(2026, 10, 15, 12, 0, 0); // Nov 15, 2026 local
+    const nowIso = refNow.toISOString();
+    let state = FinanceService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+
+    state =
+      FinanceService.addFixedIncome(
+        state,
+        { name: 'Salario', amountDisplay: '10000', category: IncomeCategory.SALARIO },
+        nowIso,
+      ) ?? state;
+
+    // Variable income in Nov 2026 ($100 * 36.62 = 3662 NIO)
+    state = FinanceService.setCurrency(state, CurrencyCode.USD, nowIso);
+    state =
+      FinanceService.addVariableIncome(
+        state,
+        {
+          detail: 'Regalo',
+          amountDisplay: '100',
+          category: IncomeCategory.REGALOS,
+          occurredAtIso: new Date(2026, 10, 12, 10, 0, 0).toISOString(),
+        },
+        nowIso,
+      ) ?? state;
+
+    // Variable income in Oct 2026 (ignored in Nov summary)
+    state =
+      FinanceService.addVariableIncome(
+        state,
+        {
+          detail: 'Cobro Octubre',
+          amountDisplay: '50',
+          category: IncomeCategory.ABONOS,
+          occurredAtIso: new Date(2026, 9, 25, 10, 0, 0).toISOString(),
+        },
+        nowIso,
+      ) ?? state;
+
+    // Daily expense in Nov 2026 ($10 * 36.62 = 366.2000 NIO)
+    state =
+      FinanceService.addDailyExpense(
+        state,
+        {
+          detail: 'Café y pan',
+          amountDisplay: '10',
+          category: ExpenseCategory.ALIMENTACION,
+          occurredAtIso: new Date(2026, 10, 10, 9, 30, 0).toISOString(),
+        },
+        nowIso,
+      ) ?? state;
+
+    const summary = FinanceService.calculateSummary(state, refNow);
+    expect(summary.totalFixedIncomeNio).toBe('10000.0000');
+    expect(summary.totalVariableIncomeNio).toBe('3662.0000');
+    expect(summary.totalIncomeNio).toBe('13662.0000');
+    expect(summary.totalDailyExpensesNio).toBe('366.2000');
+    expect(summary.remainingNio).toBe('13295.8000');
+  });
+});
