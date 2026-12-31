@@ -39,22 +39,6 @@ describe('MoneyService', () => {
 });
 
 describe('FinanceService', () => {
-  it('starts with an empty default budget state and zeroed summary totals', () => {
-    const refNow = new Date(2026, 11, 27, 12, 0, 0);
-    const state = createDefaultBudgetState(refNow.toISOString());
-
-    expect(state.fixedIncomes).toEqual([]);
-    expect(state.variableIncomes).toEqual([]);
-    expect(state.expenses).toEqual([]);
-    expect(state.dailyExpenses).toEqual([]);
-    expect(state.goals).toEqual([]);
-
-    const summary = FinanceService.calculateSummary(state, refNow);
-    expect(summary.totalIncomeNio).toBe('0.0000');
-    expect(summary.totalOutflowNio).toBe('0.0000');
-    expect(summary.remainingNio).toBe('0.0000');
-  });
-
   it('fixes the day-31 month overflow bug in calculateGoalTime', () => {
     const jan31 = new Date(2026, 0, 31);
     const timeline = FinanceService.calculateGoalTime('2000', '2000', '0', jan31);

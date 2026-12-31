@@ -58,5 +58,4 @@ export enum ModalId {
   ADD_GOAL = 'modal-add-goal',
   EXCHANGE_RATE = 'modal-exchange-rate',
   RESET = 'reset-modal',
-  EXIT_CONFIRM = 'exit-modal',
 }
