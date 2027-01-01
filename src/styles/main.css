@@ -59,14 +59,10 @@
   --chart-donut-track: #eeece4;
   --chart-exp-selected: #b84d3d;
   --chart-exp-default: #e6a89c;
-  --chart-fixed-selected: #c48b2c;
-  --chart-fixed-default: #ebd09b;
   --chart-goal-selected: #206a4b;
   --chart-goal-default: #97cab0;
   --chart-inc-selected: #206a4b;
   --chart-inc-default: #97cab0;
-  --chart-inc-fixed-selected: #2d7d90;
-  --chart-inc-fixed-default: #9bc5cf;
 }
 
 html.dark {
@@ -129,14 +125,10 @@ html.dark {
   --chart-donut-track: #212720;
   --chart-exp-selected: #e07a68;
   --chart-exp-default: #7d4239;
-  --chart-fixed-selected: #dfb05c;
-  --chart-fixed-default: #7a6132;
   --chart-goal-selected: #52b788;
   --chart-goal-default: #2f664d;
   --chart-inc-selected: #52b788;
   --chart-inc-default: #2f664d;
-  --chart-inc-fixed-selected: #67a9b8;
-  --chart-inc-fixed-default: #355a63;
 }
 
 html.dark ::selection {

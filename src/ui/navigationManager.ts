@@ -21,9 +21,9 @@ const TAB_TITLES: Record<TabId, string> = {
 };
 
 const TAB_SUBTITLES: Record<TabId, (currentMonthLabel: string) => string> = {
-  [TabId.RESUMEN]: (month) => `Resumen de ${month}`,
-  [TabId.INGRESOS]: () => 'Entradas fijas y variables',
-  [TabId.GASTOS]: () => 'Gastos diarios y compromisos fijos',
+  [TabId.RESUMEN]: (month) => `Disponible total · ${month}`,
+  [TabId.INGRESOS]: () => 'Entradas registradas por mes',
+  [TabId.GASTOS]: () => 'Gastos registrados por mes',
   [TabId.ANALISIS]: () => 'Evolución y distribución mensual',
   [TabId.METAS]: () => 'Planes de ahorro y abonos',
   [TabId.CONFIGURACION]: () => 'Preferencias y respaldos locales',

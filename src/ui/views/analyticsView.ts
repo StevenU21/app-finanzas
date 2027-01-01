@@ -98,7 +98,7 @@ export function renderExpenseAnalyticsDashboardHtml(
 
   const categoryBarsHtml =
     visibleCategories.length === 0
-      ? `<p class="text-xs text-slate-400 text-center py-3">Sin gastos diarios registrados en ${escapeHtml(dashboard.monthLabel)}.</p>`
+      ? `<p class="text-xs text-slate-400 text-center py-3">Sin gastos registrados en ${escapeHtml(dashboard.monthLabel)}.</p>`
       : visibleCategories
           .map((item) => {
             const meta = CATEGORY_META_MAP[item.category];
@@ -145,7 +145,7 @@ export function renderExpenseAnalyticsDashboardHtml(
   return `
     <div class="grid grid-cols-3 gap-2.5 lg:gap-4">
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-        <span class="text-xs font-semibold text-slate-400 uppercase block">Diarios</span>
+        <span class="text-xs font-semibold text-slate-400 uppercase block">Gastos</span>
         <span class="text-sm lg:text-xl font-extrabold text-rose-600 dark:text-rose-400 block truncate">${escapeHtml(MoneyService.formatDisplay(dashboard.dailyTotalNio, currency, rate, true))}</span>
         <span class="text-xs text-slate-400 block">${dashboard.transactionCount} mov.</span>
         ${deltaBadge}
@@ -154,12 +154,11 @@ export function renderExpenseAnalyticsDashboardHtml(
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
         <span class="text-xs font-semibold text-slate-400 uppercase block">Total Salidas</span>
         <span class="text-sm lg:text-xl font-extrabold text-slate-900 dark:text-slate-100 block truncate">${escapeHtml(MoneyService.formatDisplay(dashboard.combinedTotalNio, currency, rate, true))}</span>
-        <span class="text-xs text-slate-400 block truncate">Fijos: ${escapeHtml(MoneyService.formatDisplay(dashboard.fixedTotalNio, currency, rate, true))}</span>
-        ${
+        <span class="text-xs block truncate ${goalContribDec.greaterThan(0) ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-slate-400'}">${
           goalContribDec.greaterThan(0)
-            ? `<span class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold block truncate">Metas: ${escapeHtml(MoneyService.formatDisplay(dashboard.goalContributionsNio, currency, rate, true))}</span>`
-            : ''
-        }
+            ? `Metas: ${escapeHtml(MoneyService.formatDisplay(dashboard.goalContributionsNio, currency, rate, true))}`
+            : 'Sin abonos a metas'
+        }</span>
       </div>
 
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
@@ -192,13 +191,13 @@ export function renderExpenseAnalyticsDashboardHtml(
                 class="min-h-8 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   chartMode === 'daily' ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-xs' : 'text-slate-500 dark:text-slate-400'
                 }">
-                Diarios
+                Gastos
               </button>
               <button type="button" data-action="set-analytics-chart-mode" data-mode="combined"
                 class="min-h-8 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   chartMode === 'combined' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400'
                 }">
-                Totales
+                Con Metas
               </button>
             </div>
           </div>
@@ -207,8 +206,7 @@ export function renderExpenseAnalyticsDashboardHtml(
             chartMode === 'combined'
               ? `
                 <div class="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span>Fijos</span>
-                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-600"></span>Diarios</span>
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-600"></span>Gastos</span>
                   <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>Abonos Metas</span>
                 </div>
               `
@@ -226,7 +224,7 @@ export function renderExpenseAnalyticsDashboardHtml(
                 <tr class="text-xs font-bold uppercase text-slate-400">
                   <th class="py-1.5 px-2">Mes</th>
                   <th class="py-1.5 px-2 text-center">Mov.</th>
-                  <th class="py-1.5 px-2 text-right">Diarios</th>
+                  <th class="py-1.5 px-2 text-right">Gastos</th>
                   <th class="py-1.5 px-2 text-right">Total</th>
                 </tr>
               </thead>
@@ -250,7 +248,7 @@ export function renderExpenseAnalyticsDashboardHtml(
         <div class="flex items-center gap-4">
           ${donutSvg}
           <div class="flex-1 min-w-0 space-y-2">
-            ${topLegend || '<p class="text-xs text-slate-400">Registra gastos diarios para ver su distribución.</p>'}
+            ${topLegend || '<p class="text-xs text-slate-400">Registra gastos para ver su distribución.</p>'}
           </div>
         </div>
 
@@ -266,7 +264,6 @@ export function renderIncomeAnalyticsDashboardHtml(
   dashboard: IncomeDashboardData,
   currency: CurrencyCode,
   rate: Decimal,
-  chartMode: 'variable' | 'combined',
   showZeroCategories: boolean,
 ): string {
   const deltaBadge = buildDeltaBadgeHtml(
@@ -276,15 +273,18 @@ export function renderIncomeAnalyticsDashboardHtml(
     'text-amber-600 dark:text-amber-400',
   );
 
+  const totalDec = MoneyService.parseDecimal(dashboard.totalNio);
+  const avgPerMovementNio =
+    dashboard.transactionCount > 0 ? MoneyService.toBaseNioString(totalDec.div(dashboard.transactionCount)) : null;
+
   const columnChartSvg = buildIncomeColumnChartSvg(
     dashboard.monthlySeries,
     dashboard.selectedMonthKey,
-    chartMode,
     currency,
     rate,
   );
 
-  const donutSvg = buildIncomeDonutSvg(dashboard.categories, dashboard.combinedTotalNio, currency, rate);
+  const donutSvg = buildIncomeDonutSvg(dashboard.categories, dashboard.totalNio, currency, rate);
 
   const visibleCategories = showZeroCategories
     ? dashboard.categories
@@ -347,8 +347,7 @@ export function renderIncomeAnalyticsDashboardHtml(
           class="cursor-pointer transition-colors ${isSelected ? 'bg-emerald-50/70 dark:bg-emerald-950/40' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'} border-t border-slate-100 dark:border-slate-800">
           <td class="py-2.5 px-2 text-xs font-bold ${isSelected ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}">${escapeHtml(row.fullLabel)}</td>
           <td class="py-2.5 px-2 text-xs text-slate-500 dark:text-slate-400 text-center">${row.transactionCount}</td>
-          <td class="py-2.5 px-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 text-right">${escapeHtml(MoneyService.formatDisplay(row.variableTotalNio, currency, rate, true))}</td>
-          <td class="py-2.5 px-2 text-xs font-extrabold text-slate-900 dark:text-slate-100 text-right">${escapeHtml(MoneyService.formatDisplay(row.combinedTotalNio, currency, rate, true))}</td>
+          <td class="py-2.5 px-2 text-xs font-extrabold text-emerald-600 dark:text-emerald-400 text-right">${escapeHtml(MoneyService.formatDisplay(row.totalNio, currency, rate, true))}</td>
         </tr>
       `;
     })
@@ -357,25 +356,30 @@ export function renderIncomeAnalyticsDashboardHtml(
   return `
     <div class="grid grid-cols-3 gap-2.5 lg:gap-4">
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-        <span class="text-xs font-semibold text-slate-400 uppercase block">Variables</span>
-        <span class="text-sm lg:text-xl font-extrabold text-emerald-600 dark:text-emerald-400 block truncate">${escapeHtml(MoneyService.formatDisplay(dashboard.variableTotalNio, currency, rate, true))}</span>
-        <span class="text-xs text-slate-400 block">${dashboard.transactionCount} mov.</span>
+        <span class="text-xs font-semibold text-slate-400 uppercase block">Ingresos</span>
+        <span class="text-sm lg:text-xl font-extrabold text-emerald-600 dark:text-emerald-400 block truncate">${escapeHtml(MoneyService.formatDisplay(dashboard.totalNio, currency, rate, true))}</span>
         ${deltaBadge}
       </div>
 
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-        <span class="text-xs font-semibold text-slate-400 uppercase block">Total Mes</span>
-        <span class="text-sm lg:text-xl font-extrabold text-slate-900 dark:text-slate-100 block truncate">${escapeHtml(MoneyService.formatDisplay(dashboard.combinedTotalNio, currency, rate, true))}</span>
-        <span class="text-xs text-slate-400 block truncate">Fijos + Var.</span>
+        <span class="text-xs font-semibold text-slate-400 uppercase block">Movimientos</span>
+        <span class="text-sm lg:text-xl font-extrabold text-slate-900 dark:text-slate-100 block truncate">${dashboard.transactionCount}</span>
+        <span class="text-xs text-slate-400 block truncate">${
+          avgPerMovementNio !== null
+            ? `Prom: ${escapeHtml(MoneyService.formatDisplay(avgPerMovementNio, currency, rate, true))}`
+            : 'Sin entradas'
+        }</span>
       </div>
 
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-        <span class="text-xs font-semibold text-slate-400 uppercase block">Fijos</span>
-        <span class="text-sm lg:text-xl font-extrabold text-sky-600 dark:text-sky-400 block truncate">${escapeHtml(MoneyService.formatDisplay(dashboard.fixedTotalNio, currency, rate, true))}</span>
-        <span class="text-xs text-slate-400 block truncate">${
+        <span class="text-xs font-semibold text-slate-400 uppercase block">Top Fuente</span>
+        <span class="text-sm lg:text-xl font-extrabold text-slate-900 dark:text-slate-100 block truncate">${
           dashboard.topCategory
-            ? `Top: ${escapeHtml(INCOME_CATEGORY_META_MAP[dashboard.topCategory.category].label)}`
-            : `${dashboard.fixedCount} fuentes`
+            ? escapeHtml(INCOME_CATEGORY_META_MAP[dashboard.topCategory.category].label)
+            : '—'
+        }</span>
+        <span class="text-xs text-slate-400 block truncate">${
+          dashboard.topCategory ? `${dashboard.topCategory.percent}% del mes` : 'Sin datos'
         }</span>
       </div>
     </div>
@@ -383,38 +387,10 @@ export function renderIncomeAnalyticsDashboardHtml(
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
       <div class="lg:col-span-7 space-y-4">
         <div class="bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Comparativa Ingresos (6m)</h2>
-              <p class="text-xs text-slate-400">Toca una barra para ver ese mes</p>
-            </div>
-            <div class="bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl flex items-center border border-slate-200/80 dark:border-slate-700 shrink-0">
-              <button type="button" data-action="set-income-chart-mode" data-mode="variable"
-                class="min-h-8 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  chartMode === 'variable' ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-xs' : 'text-slate-500 dark:text-slate-400'
-                }">
-                Variables
-              </button>
-              <button type="button" data-action="set-income-chart-mode" data-mode="combined"
-                class="min-h-8 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  chartMode === 'combined' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400'
-                }">
-                Con Fijos
-              </button>
-            </div>
+          <div>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Comparativa Ingresos (6m)</h2>
+            <p class="text-xs text-slate-400">Toca una barra para ver ese mes</p>
           </div>
-
-          ${
-            chartMode === 'combined'
-              ? `
-                <div class="flex items-center gap-4 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500"></span>Fijos Mensuales</span>
-                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600"></span>Variables</span>
-                </div>
-              `
-              : ''
-          }
-
           ${columnChartSvg}
         </div>
 
@@ -426,8 +402,7 @@ export function renderIncomeAnalyticsDashboardHtml(
                 <tr class="text-xs font-bold uppercase text-slate-400">
                   <th class="py-1.5 px-2">Mes</th>
                   <th class="py-1.5 px-2 text-center">Mov.</th>
-                  <th class="py-1.5 px-2 text-right">Variables</th>
-                  <th class="py-1.5 px-2 text-right">Total</th>
+                  <th class="py-1.5 px-2 text-right">Ingresos</th>
                 </tr>
               </thead>
               <tbody>
@@ -466,7 +441,6 @@ export class AnalyticsView implements AppView {
   readonly tabId = TabId.ANALISIS;
   private analyticsMode: AnalyticsMode = AnalyticsMode.EXPENSES;
   private expenseChartMode: 'daily' | 'combined' = 'daily';
-  private incomeChartMode: 'variable' | 'combined' = 'variable';
   private showZeroCategories = false;
 
   render(ctx: AppViewContext): void {
@@ -498,7 +472,6 @@ export class AnalyticsView implements AppView {
         dashboard,
         state.displayCurrency,
         rate,
-        this.incomeChartMode,
         this.showZeroCategories,
       );
     }
@@ -519,15 +492,6 @@ export class AnalyticsView implements AppView {
         const mode = el.dataset.mode;
         if (mode === 'daily' || mode === 'combined') {
           this.expenseChartMode = mode;
-          this.render(ctx);
-          renderIcons();
-        }
-        return true;
-      }
-      case 'set-income-chart-mode': {
-        const mode = el.dataset.mode;
-        if (mode === 'variable' || mode === 'combined') {
-          this.incomeChartMode = mode;
           this.render(ctx);
           renderIcons();
         }

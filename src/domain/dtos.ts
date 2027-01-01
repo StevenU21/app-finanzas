@@ -15,47 +15,12 @@ export type IsoTimestampString = string & { readonly [ISO_TIMESTAMP_BRAND]: 'Iso
 /** Nominal local calendar month key in YYYY-MM format (e.g. "2026-11"). */
 export type MonthKey = string & { readonly [MONTH_KEY_BRAND]: 'MonthKey' };
 
-export interface MonthlyFixedCategorySnapshot {
-  readonly totalNio: NioDecimalString;
-  readonly count: number;
-}
-
-export interface MonthlyFixedSnapshot {
-  readonly fixedExpensesTotalNio: NioDecimalString;
-  readonly fixedIncomesTotalNio: NioDecimalString;
-  readonly fixedIncomesByCategory: Readonly<Partial<Record<IncomeCategory, MonthlyFixedCategorySnapshot>>>;
-  readonly capturedAt: IsoTimestampString;
-}
-
-export interface FixedIncomeItem {
-  readonly id: string;
-  readonly name: string;
-  readonly amountNio: NioDecimalString;
-  readonly category: IncomeCategory;
-  readonly originalCurrency?: CurrencyCode;
-  readonly originalAmount?: string;
-  readonly recordedExchangeRate?: string;
-  readonly createdAt: IsoTimestampString;
-  readonly updatedAt: IsoTimestampString;
-}
-
 export interface VariableIncomeItem {
   readonly id: string;
   readonly detail: string;
   readonly amountNio: NioDecimalString;
   readonly category: IncomeCategory;
   readonly occurredAt: IsoTimestampString;
-  readonly originalCurrency?: CurrencyCode;
-  readonly originalAmount?: string;
-  readonly recordedExchangeRate?: string;
-  readonly createdAt: IsoTimestampString;
-  readonly updatedAt: IsoTimestampString;
-}
-
-export interface ExpenseItem {
-  readonly id: string;
-  readonly name: string;
-  readonly amountNio: NioDecimalString;
   readonly originalCurrency?: CurrencyCode;
   readonly originalAmount?: string;
   readonly recordedExchangeRate?: string;
@@ -106,19 +71,10 @@ export interface BudgetState {
   readonly displayCurrency: CurrencyCode;
   readonly theme: ThemeMode;
   readonly exchangeRateNioPerUsd: string;
-  readonly fixedIncomes: readonly FixedIncomeItem[];
   readonly variableIncomes: readonly VariableIncomeItem[];
-  readonly expenses: readonly ExpenseItem[];
   readonly dailyExpenses: readonly DailyExpenseItem[];
   readonly goals: readonly GoalItem[];
-  readonly monthlyFixedSnapshots: Readonly<Record<MonthKey, MonthlyFixedSnapshot>>;
   readonly updatedAt: IsoTimestampString;
-}
-
-export interface CreateFixedIncomeDto {
-  readonly name: string;
-  readonly amountDisplay: string;
-  readonly category: IncomeCategory;
 }
 
 export interface CreateVariableIncomeDto {
@@ -126,11 +82,6 @@ export interface CreateVariableIncomeDto {
   readonly amountDisplay: string;
   readonly category: IncomeCategory;
   readonly occurredAtIso: IsoTimestampString;
-}
-
-export interface CreateExpenseDto {
-  readonly name: string;
-  readonly amountDisplay: string;
 }
 
 export interface CreateDailyExpenseDto {
@@ -162,23 +113,26 @@ export interface GoalTimeline {
 }
 
 export interface BudgetSummary {
-  readonly totalFixedIncomeNio: NioDecimalString;
-  readonly totalVariableIncomeNio: NioDecimalString;
+  // Acumulado general (todos los meses)
+  readonly cumulativeIncomeNio: NioDecimalString;
+  readonly cumulativeExpensesNio: NioDecimalString;
+  readonly cumulativeGoalContributionsNio: NioDecimalString;
+  readonly availableTotalNio: NioDecimalString;
+  readonly isTotalNegative: boolean;
+
+  // Mes actual en concreto
   readonly totalIncomeNio: NioDecimalString;
-  readonly totalExpensesNio: NioDecimalString;
   readonly totalDailyExpensesNio: NioDecimalString;
   readonly totalGoalContributionsNio: NioDecimalString;
   readonly plannedGoalsMonthlyNio: NioDecimalString;
   readonly totalOutflowNio: NioDecimalString;
-  readonly remainingNio: NioDecimalString;
-  readonly expensePct: string;
+  readonly monthlyRemainingNio: NioDecimalString;
   readonly dailyPct: string;
   readonly goalsPct: string;
   readonly allocatedPct: string;
-  readonly barExpWidth: number;
   readonly barDailyWidth: number;
   readonly barGoalsWidth: number;
-  readonly isExceeded: boolean;
+  readonly isMonthlyExceeded: boolean;
 }
 
 export interface CategoryBreakdownItem {
@@ -193,7 +147,6 @@ export interface MonthlyComparisonPoint {
   readonly shortLabel: string;
   readonly fullLabel: string;
   readonly dailyTotalNio: NioDecimalString;
-  readonly fixedTotalNio: NioDecimalString;
   readonly goalContributionsNio: NioDecimalString;
   readonly combinedTotalNio: NioDecimalString;
   readonly transactionCount: number;
@@ -203,7 +156,6 @@ export interface MonthDashboardData {
   readonly selectedMonthKey: MonthKey;
   readonly monthLabel: string;
   readonly dailyTotalNio: NioDecimalString;
-  readonly fixedTotalNio: NioDecimalString;
   readonly goalContributionsNio: NioDecimalString;
   readonly combinedTotalNio: NioDecimalString;
   readonly transactionCount: number;
@@ -228,21 +180,16 @@ export interface MonthlyIncomeComparisonPoint {
   readonly monthKey: MonthKey;
   readonly shortLabel: string;
   readonly fullLabel: string;
-  readonly variableTotalNio: NioDecimalString;
-  readonly fixedTotalNio: NioDecimalString;
-  readonly combinedTotalNio: NioDecimalString;
+  readonly totalNio: NioDecimalString;
   readonly transactionCount: number;
 }
 
 export interface IncomeDashboardData {
   readonly selectedMonthKey: MonthKey;
   readonly monthLabel: string;
-  readonly variableTotalNio: NioDecimalString;
-  readonly fixedTotalNio: NioDecimalString;
-  readonly combinedTotalNio: NioDecimalString;
+  readonly totalNio: NioDecimalString;
   readonly transactionCount: number;
-  readonly fixedCount: number;
-  readonly previousMonthVariableTotalNio: NioDecimalString;
+  readonly previousMonthTotalNio: NioDecimalString;
   readonly comparisonCutoffDay: number | null;
   readonly vsPreviousMonthPct: number | null;
   readonly topCategory: IncomeCategoryBreakdownItem | null;
@@ -260,12 +207,9 @@ export interface DevicePreferences {
 
 export interface LedgerData {
   readonly schemaVersion: 4;
-  readonly fixedIncomes: readonly FixedIncomeItem[];
   readonly variableIncomes: readonly VariableIncomeItem[];
-  readonly expenses: readonly ExpenseItem[];
   readonly dailyExpenses: readonly DailyExpenseItem[];
   readonly goals: readonly GoalItem[];
-  readonly monthlyFixedSnapshots: Readonly<Record<MonthKey, MonthlyFixedSnapshot>>;
   readonly updatedAt: IsoTimestampString;
 }
 
@@ -285,12 +229,9 @@ export function createDefaultLedgerData(
 ): LedgerData {
   return {
     schemaVersion: 4,
-    fixedIncomes: [],
     variableIncomes: [],
-    expenses: [],
     dailyExpenses: [],
     goals: [],
-    monthlyFixedSnapshots: {},
     updatedAt: nowIso,
   };
 }
@@ -301,12 +242,9 @@ export function composeBudgetState(ledger: LedgerData, preferences: DevicePrefer
     displayCurrency: preferences.displayCurrency,
     theme: preferences.theme,
     exchangeRateNioPerUsd: preferences.exchangeRateNioPerUsd,
-    fixedIncomes: ledger.fixedIncomes,
     variableIncomes: ledger.variableIncomes,
-    expenses: ledger.expenses,
     dailyExpenses: ledger.dailyExpenses,
     goals: ledger.goals,
-    monthlyFixedSnapshots: ledger.monthlyFixedSnapshots,
     updatedAt: ledger.updatedAt,
   };
 }
@@ -326,12 +264,9 @@ export function extractDevicePreferences(
 export function extractLedgerData(state: BudgetState): LedgerData {
   return {
     schemaVersion: state.schemaVersion,
-    fixedIncomes: state.fixedIncomes,
     variableIncomes: state.variableIncomes,
-    expenses: state.expenses,
     dailyExpenses: state.dailyExpenses,
     goals: state.goals,
-    monthlyFixedSnapshots: state.monthlyFixedSnapshots,
     updatedAt: state.updatedAt,
   };
 }

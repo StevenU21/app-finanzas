@@ -17,16 +17,6 @@ export enum TabId {
   CONFIGURACION = 'configuracion',
 }
 
-export enum IncomeSubTab {
-  VARIABLE = 'variable',
-  FIXED = 'fixed',
-}
-
-export enum ExpenseSubTab {
-  DAILY = 'daily',
-  FIXED = 'fixed',
-}
-
 export enum AnalyticsMode {
   EXPENSES = 'expenses',
   INCOMES = 'incomes',
@@ -56,9 +46,7 @@ export enum ExpenseCategory {
 }
 
 export enum ModalId {
-  ADD_FIXED_INCOME = 'modal-add-fixed-income',
   ADD_VARIABLE_INCOME = 'modal-add-variable-income',
-  ADD_EXPENSE = 'modal-add-expense',
   ADD_DAILY_EXPENSE = 'modal-add-daily-expense',
   ADD_GOAL = 'modal-add-goal',
   CONTRIBUTE_GOAL = 'modal-contribute-goal',

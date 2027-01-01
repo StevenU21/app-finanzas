@@ -1,5 +1,5 @@
 import type { BudgetState, BudgetSummary, MonthKey } from '../domain/dtos';
-import type { ExpenseSubTab, ModalId, TabId } from '../domain/enums';
+import type { ModalId, TabId } from '../domain/enums';
 
 export interface AppViewContext {
   getState(): BudgetState;
@@ -12,7 +12,6 @@ export interface AppViewContext {
   commitImportedState(nextState: BudgetState): void;
   flushPendingSave(): void;
   switchTab(tab: TabId): void;
-  openExpensesSubTab(subtab: ExpenseSubTab): void;
   openModal(modalId: ModalId): void;
   closeModal(modalId: ModalId): void;
   showToast(message: string, isError?: boolean): void;

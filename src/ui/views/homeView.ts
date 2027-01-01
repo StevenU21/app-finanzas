@@ -127,42 +127,47 @@ export class HomeView implements AppView {
     const state = ctx.getState();
     const now = new Date();
     const currentMonthKey = toLocalMonthKey(now);
+    const shortMonth = formatMonthLabel(currentMonthKey, true);
     const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
-    const remainingDec = MoneyService.parseDecimal(summary.remainingNio);
+    const availableTotalDec = MoneyService.parseDecimal(summary.availableTotalNio);
+    const monthlyIncomeDec = MoneyService.parseDecimal(summary.totalIncomeNio);
+    const monthlyOutflowDec = MoneyService.parseDecimal(summary.totalOutflowNio);
 
-    byId('home-month-badge').textContent = `Disponible · ${formatMonthLabel(currentMonthKey, true)}`;
+    byId('home-month-badge').textContent = 'Disponible total';
+    document.querySelectorAll<HTMLElement>('[data-home-month-short]').forEach((el) => {
+      el.textContent = `· ${shortMonth}`;
+    });
 
     const heroBalance = byId('hero-balance');
     const heroStatus = byId('hero-balance-status');
     const percentAllocatedEl = byId('percent-allocated');
 
-    heroBalance.textContent = MoneyService.formatDisplay(summary.remainingNio, state.displayCurrency, rate);
-    heroBalance.dataset.exceeded = String(summary.isExceeded);
-    heroStatus.dataset.exceeded = String(summary.isExceeded);
-    percentAllocatedEl.dataset.exceeded = String(summary.isExceeded);
+    heroBalance.textContent = MoneyService.formatDisplay(summary.availableTotalNio, state.displayCurrency, rate);
+    heroBalance.dataset.exceeded = String(summary.isTotalNegative);
+    heroStatus.dataset.exceeded = String(summary.isTotalNegative);
+    percentAllocatedEl.dataset.exceeded = String(summary.isMonthlyExceeded);
 
-    if (summary.isExceeded) {
-      heroStatus.textContent = '¡Presupuesto excedido este mes!';
-      percentAllocatedEl.textContent = MoneyService.parseDecimal(summary.totalIncomeNio).isZero()
-        ? 'Sin ingresos'
-        : `${summary.allocatedPct}% usado`;
+    if (summary.isTotalNegative) {
+      heroStatus.textContent = 'Saldo general negativo';
     } else {
-      heroStatus.textContent = remainingDec.greaterThan(0) ? 'Disponible este mes' : 'Presupuesto cuadrado';
-      percentAllocatedEl.textContent = `${summary.allocatedPct}% usado`;
+      heroStatus.textContent = availableTotalDec.greaterThan(0) ? 'Saldo general disponible' : 'Saldo en cero';
+    }
+
+    if (monthlyIncomeDec.isZero() && monthlyOutflowDec.greaterThan(0)) {
+      percentAllocatedEl.textContent = `Sin ingresos en ${shortMonth}`;
+    } else {
+      percentAllocatedEl.textContent = `${summary.allocatedPct}% usado en ${shortMonth}`;
     }
 
     byId('hero-total-income').textContent = MoneyService.formatDisplay(summary.totalIncomeNio, state.displayCurrency, rate, true);
     byId('hero-total-outflow').textContent = MoneyService.formatDisplay(summary.totalOutflowNio, state.displayCurrency, rate, true);
 
-    byId('summary-expenses').textContent = MoneyService.formatDisplay(summary.totalExpensesNio, state.displayCurrency, rate, true);
     byId('summary-daily').textContent = MoneyService.formatDisplay(summary.totalDailyExpensesNio, state.displayCurrency, rate, true);
     byId('summary-goals').textContent = MoneyService.formatDisplay(summary.totalGoalContributionsNio, state.displayCurrency, rate, true);
 
-    byId('summary-expenses-pct').textContent = `${summary.expensePct}%`;
     byId('summary-daily-pct').textContent = `${summary.dailyPct}%`;
     byId('summary-goals-pct').textContent = `${summary.goalsPct}%`;
 
-    byId('bar-expenses').style.width = `${summary.barExpWidth}%`;
     byId('bar-daily').style.width = `${summary.barDailyWidth}%`;
     byId('bar-goals').style.width = `${summary.barGoalsWidth}%`;
 

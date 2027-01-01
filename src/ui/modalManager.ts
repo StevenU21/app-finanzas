@@ -2,9 +2,7 @@ import { ModalId } from '../domain/enums';
 import { byId } from './dom';
 
 const ALL_MODALS: readonly ModalId[] = [
-  ModalId.ADD_FIXED_INCOME,
   ModalId.ADD_VARIABLE_INCOME,
-  ModalId.ADD_EXPENSE,
   ModalId.ADD_DAILY_EXPENSE,
   ModalId.ADD_GOAL,
   ModalId.CONTRIBUTE_GOAL,

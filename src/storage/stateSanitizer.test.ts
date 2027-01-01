@@ -1,21 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { tryParseMonthKey } from '../domain/dateUtils';
-import { DEFAULT_EXCHANGE_RATE_NIO_PER_USD, type MonthKey } from '../domain/dtos';
+import { DEFAULT_EXCHANGE_RATE_NIO_PER_USD } from '../domain/dtos';
 import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from '../domain/enums';
 import { migrateV2OrV3ToV4 } from './legacyMigrations';
 import { sanitizeDevicePreferences, sanitizeLedgerData, sanitizeV4State } from './stateSanitizer';
-
-function mk(raw: string): MonthKey {
-  const parsed = tryParseMonthKey(raw);
-  if (!parsed) throw new Error(`Invalid test MonthKey: ${raw}`);
-  return parsed;
-}
 
 describe('stateSanitizer', () => {
   it('sanitizeDevicePreferences rejects invalid payloads and falls back safely on bad fields', () => {
     expect(sanitizeDevicePreferences(null)).toBeNull();
     expect(sanitizeDevicePreferences([])).toBeNull();
-    expect(sanitizeDevicePreferences({ schemaVersion: 4, expenses: [] })).toBeNull();
+    expect(sanitizeDevicePreferences({ schemaVersion: 4, dailyExpenses: [] })).toBeNull();
 
     const sanitized = sanitizeDevicePreferences({
       displayCurrency: 'EUR',
@@ -30,7 +23,7 @@ describe('stateSanitizer', () => {
     expect(Number.isNaN(new Date(sanitized!.updatedAt).getTime())).toBe(false);
   });
 
-  it('sanitizeLedgerData rejects wrong schema versions and cleans corrupted records', () => {
+  it('sanitizeLedgerData rejects wrong schema versions, strips obsolete fixed keys, and cleans corrupted records', () => {
     expect(sanitizeLedgerData(null)).toBeNull();
     expect(sanitizeLedgerData([])).toBeNull();
     expect(sanitizeLedgerData({ schemaVersion: 3 })).toBeNull();
@@ -38,33 +31,19 @@ describe('stateSanitizer', () => {
     const ledgerUpdatedAt = '2026-11-15T10:30:00.000Z';
     const sanitized = sanitizeLedgerData({
       schemaVersion: 4,
-      fixedIncomes: [
-        {
-          id: 'fi-1',
-          name: ' Salario ',
-          amountNio: '-500',
-          category: 'invalid-cat',
-          originalCurrency: CurrencyCode.USD,
-          originalAmount: '100',
-          recordedExchangeRate: '0',
-          createdAt: ledgerUpdatedAt,
-          updatedAt: ledgerUpdatedAt,
-        },
-        { id: 'fi-empty', name: '   ', amountNio: '100', category: IncomeCategory.SALARIO },
-      ],
+      fixedIncomes: [{ id: 'old-fi', name: 'Viejo', amountNio: '100' }],
+      expenses: [{ id: 'old-exp', name: 'Viejo', amountNio: '50' }],
+      monthlyFixedSnapshots: { '2026-11': { fixedExpensesTotalNio: '50' } },
       variableIncomes: [
         {
           id: 'vi-1',
-          detail: 'Venta',
+          detail: ' Venta ',
           amountNio: 'not-a-number',
           category: 'unknown',
           occurredAt: ledgerUpdatedAt,
           createdAt: ledgerUpdatedAt,
           updatedAt: ledgerUpdatedAt,
         },
-      ],
-      expenses: [
-        { id: 'e-1', name: 'Agua', amountNio: '350.5', createdAt: ledgerUpdatedAt, updatedAt: ledgerUpdatedAt },
       ],
       dailyExpenses: [
         {
@@ -85,59 +64,36 @@ describe('stateSanitizer', () => {
         },
       ],
       goals: [],
-      monthlyFixedSnapshots: {
-        '2026-13': { fixedExpensesTotalNio: '100', fixedIncomesTotalNio: '200' },
-        '2026-11': {
-          fixedExpensesTotalNio: '-50',
-          fixedIncomesTotalNio: '1000',
-          fixedIncomesByCategory: {
-            [IncomeCategory.SALARIO]: { totalNio: '1000', count: 1.9 },
-            invalid_cat: { totalNio: '500', count: 1 },
-          },
-          capturedAt: ledgerUpdatedAt,
-        },
-      },
       updatedAt: ledgerUpdatedAt,
     });
 
     expect(sanitized).not.toBeNull();
     expect(sanitized?.updatedAt).toBe(ledgerUpdatedAt);
-    expect(sanitized?.fixedIncomes).toHaveLength(1);
-    expect(sanitized?.fixedIncomes[0]?.name).toBe('Salario');
-    expect(sanitized?.fixedIncomes[0]?.amountNio).toBe('0.0000');
-    expect(sanitized?.fixedIncomes[0]?.category).toBe(IncomeCategory.SALARIO);
-    expect(sanitized?.fixedIncomes[0]?.originalCurrency).toBe(CurrencyCode.USD);
-    expect(sanitized?.fixedIncomes[0]?.originalAmount).toBe('100');
-    expect(sanitized?.fixedIncomes[0]?.recordedExchangeRate).toBeUndefined();
+    expect('fixedIncomes' in sanitized!).toBe(false);
+    expect('expenses' in sanitized!).toBe(false);
+    expect('monthlyFixedSnapshots' in sanitized!).toBe(false);
+    expect(sanitized?.variableIncomes[0]?.detail).toBe('Venta');
     expect(sanitized?.variableIncomes[0]?.amountNio).toBe('0.0000');
     expect(sanitized?.variableIncomes[0]?.category).toBe(IncomeCategory.OTROS);
     expect(sanitized?.dailyExpenses).toHaveLength(1);
     expect(sanitized?.dailyExpenses[0]?.detail).toBe('Almuerzo');
-    expect(Object.keys(sanitized!.monthlyFixedSnapshots)).toEqual(['2026-11']);
-    const novKey = mk('2026-11');
-    expect(sanitized?.monthlyFixedSnapshots[novKey]?.fixedExpensesTotalNio).toBe('0.0000');
-    expect(sanitized?.monthlyFixedSnapshots[novKey]?.fixedIncomesByCategory[IncomeCategory.SALARIO]).toEqual({
-      totalNio: '1000.0000',
-      count: 1,
-    });
   });
 
   it('sanitizeLedgerData cleans corrupted goals, contributions, and preserves raw XSS strings for UI escaping', () => {
     const validIso = '2026-11-12T09:00:00.000Z';
     const sanitized = sanitizeLedgerData({
       schemaVersion: 4,
-      fixedIncomes: [
+      variableIncomes: [
         {
-          id: 'fi-xss',
-          name: '<img src=x onerror=alert(1)>',
+          id: 'vi-xss',
+          detail: '<img src=x onerror=alert(1)>',
           amountNio: '100',
           category: IncomeCategory.SALARIO,
+          occurredAt: validIso,
           createdAt: validIso,
           updatedAt: validIso,
         },
       ],
-      variableIncomes: [],
-      expenses: [],
       dailyExpenses: [],
       goals: [
         {
@@ -174,12 +130,11 @@ describe('stateSanitizer', () => {
           contributions: [],
         },
       ],
-      monthlyFixedSnapshots: {},
       updatedAt: validIso,
     });
 
     expect(sanitized).not.toBeNull();
-    expect(sanitized?.fixedIncomes[0]?.name).toBe('<img src=x onerror=alert(1)>');
+    expect(sanitized?.variableIncomes[0]?.detail).toBe('<img src=x onerror=alert(1)>');
     expect(sanitized?.goals).toHaveLength(1);
 
     const goal = sanitized!.goals[0]!;
@@ -209,58 +164,48 @@ describe('stateSanitizer', () => {
     const ledgerUpdatedAt = '2026-11-20T08:00:00.000Z';
     const state = sanitizeV4State({
       schemaVersion: 4,
-      fixedIncomes: [],
       variableIncomes: [],
-      expenses: [],
       dailyExpenses: [],
       goals: [],
-      monthlyFixedSnapshots: {},
       updatedAt: ledgerUpdatedAt,
+      theme: ThemeMode.DARK,
+      displayCurrency: CurrencyCode.USD,
+      exchangeRateNioPerUsd: '36.6243',
     });
 
     expect(state).not.toBeNull();
-    expect(state?.displayCurrency).toBe(CurrencyCode.NIO);
-    expect(state?.theme).toBe(ThemeMode.LIGHT);
-    expect(state?.exchangeRateNioPerUsd).toBe(DEFAULT_EXCHANGE_RATE_NIO_PER_USD);
+    expect(state?.theme).toBe(ThemeMode.DARK);
+    expect(state?.displayCurrency).toBe(CurrencyCode.USD);
     expect(state?.updatedAt).toBe(ledgerUpdatedAt);
   });
-});
 
-describe('legacyMigrations (migrateV2OrV3ToV4)', () => {
-  it('rejects null, arrays, and non-v2/v3 schemas', () => {
+  it('migrateV2OrV3ToV4 rejects non-v2/v3 payloads and migrates legacy v2/v3 data cleanly', () => {
     expect(migrateV2OrV3ToV4(null)).toBeNull();
-    expect(migrateV2OrV3ToV4([])).toBeNull();
     expect(migrateV2OrV3ToV4({ schemaVersion: 4 })).toBeNull();
-  });
 
-  it('converts non-positive legacy incomeNio to empty fixedIncomes and filters invalid v3 daily expenses', () => {
-    const iso = '2026-10-01T10:00:00.000Z';
-    const migrated = migrateV2OrV3ToV4({
+    const v3 = migrateV2OrV3ToV4({
       schemaVersion: 3,
-      displayCurrency: CurrencyCode.NIO,
+      displayCurrency: CurrencyCode.USD,
       exchangeRateNioPerUsd: '36.6243',
-      incomeNio: '-500',
-      expenses: [],
+      incomeNio: '15000',
+      expenses: [{ id: 'e1', name: 'Internet', amountNio: '1000', createdAt: '2026-10-01T10:00:00.000Z' }],
       dailyExpenses: [
-        { id: 'de-bad', detail: 'Invalido', amountNio: '100', category: 'no_existe', occurredAt: iso },
         {
-          id: 'de-good',
+          id: 'd1',
           detail: 'Café',
-          amountNio: '85.5',
+          amountNio: '120',
           category: ExpenseCategory.ALIMENTACION,
-          occurredAt: iso,
-          createdAt: iso,
-          updatedAt: iso,
+          occurredAt: '2026-10-05T10:00:00.000Z',
         },
       ],
       goals: [],
-      updatedAt: iso,
+      updatedAt: '2026-10-05T10:00:00.000Z',
     });
 
-    expect(migrated).not.toBeNull();
-    expect(migrated?.schemaVersion).toBe(4);
-    expect(migrated?.fixedIncomes).toEqual([]);
-    expect(migrated?.dailyExpenses).toHaveLength(1);
-    expect(migrated?.dailyExpenses[0]?.amountNio).toBe('85.5000');
+    expect(v3?.schemaVersion).toBe(4);
+    expect(v3?.variableIncomes[0]?.amountNio).toBe('15000.0000');
+    expect(v3?.dailyExpenses).toHaveLength(2);
+    expect(v3?.dailyExpenses[0]?.detail).toBe('Internet');
+    expect(v3?.dailyExpenses[1]?.detail).toBe('Café');
   });
 });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { tryParseIsoTimestamp } from '../domain/dateUtils';
 import { createDefaultBudgetState, createDefaultLedgerData, type IsoTimestampString } from '../domain/dtos';
-import { CurrencyCode, ThemeMode } from '../domain/enums';
+import { CurrencyCode, ExpenseCategory, ThemeMode } from '../domain/enums';
 
 function iso(raw: string): IsoTimestampString {
   const parsed = tryParseIsoTimestamp(raw);
@@ -42,12 +42,9 @@ describe('LedgerRepository', () => {
     const loaded = await repo.load();
 
     expect(loaded.schemaVersion).toBe(4);
-    expect(loaded.fixedIncomes).toEqual([]);
     expect(loaded.variableIncomes).toEqual([]);
-    expect(loaded.expenses).toEqual([]);
     expect(loaded.dailyExpenses).toEqual([]);
     expect(loaded.goals).toEqual([]);
-    expect(loaded.monthlyFixedSnapshots).toEqual({});
     expect(store.get(LEDGER_STORAGE_KEY)).toBeDefined();
   });
 
@@ -57,11 +54,13 @@ describe('LedgerRepository', () => {
       displayCurrency: CurrencyCode.USD,
       theme: ThemeMode.DARK,
       exchangeRateNioPerUsd: '37.5',
-      expenses: [
+      dailyExpenses: [
         {
-          id: 'exp-1',
-          name: 'Renta',
+          id: 'dexp-1',
+          detail: 'Renta',
           amountNio: '8000.0000',
+          category: ExpenseCategory.VIVIENDA,
+          occurredAt: '2026-10-01T12:00:00.000Z',
           createdAt: '2026-10-01T12:00:00.000Z',
           updatedAt: '2026-10-01T12:00:00.000Z',
         },
@@ -71,8 +70,8 @@ describe('LedgerRepository', () => {
 
     const repo = new LedgerRepository();
     const loaded = await repo.load();
-    expect(loaded.expenses).toHaveLength(1);
-    expect(loaded.expenses[0]?.name).toBe('Renta');
+    expect(loaded.dailyExpenses).toHaveLength(1);
+    expect(loaded.dailyExpenses[0]?.detail).toBe('Renta');
 
     const persistedRaw = store.get(LEDGER_STORAGE_KEY);
     expect(persistedRaw).toBeDefined();
@@ -94,8 +93,8 @@ describe('LedgerRepository', () => {
 
     const repo = new LedgerRepository();
     const loaded = await repo.load();
-    expect(loaded.fixedIncomes).toEqual([]);
-    expect(loaded.expenses).toEqual([]);
+    expect(loaded.variableIncomes).toEqual([]);
+    expect(loaded.dailyExpenses).toEqual([]);
   });
 
   it('reports write failures explicitly and keeps the save queue usable afterwards', async () => {

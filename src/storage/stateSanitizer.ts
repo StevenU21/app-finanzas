@@ -1,5 +1,5 @@
 import { isExpenseCategory } from '../domain/categories';
-import { toIsoTimestamp, tryParseIsoTimestamp, tryParseMonthKey } from '../domain/dateUtils';
+import { toIsoTimestamp, tryParseIsoTimestamp } from '../domain/dateUtils';
 import {
   DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
   composeBudgetState,
@@ -7,15 +7,10 @@ import {
   type BudgetState,
   type DailyExpenseItem,
   type DevicePreferences,
-  type ExpenseItem,
-  type FixedIncomeItem,
   type GoalContribution,
   type GoalItem,
   type IsoTimestampString,
   type LedgerData,
-  type MonthKey,
-  type MonthlyFixedCategorySnapshot,
-  type MonthlyFixedSnapshot,
   type VariableIncomeItem,
 } from '../domain/dtos';
 import { CurrencyCode, IncomeCategory, ThemeMode } from '../domain/enums';
@@ -90,80 +85,6 @@ function sanitizeOriginGoalMeta(record: Record<string, unknown>): {
   };
 }
 
-function sanitizeMonthlyFixedSnapshots(
-  raw: unknown,
-  nowIso: IsoTimestampString,
-): Record<MonthKey, MonthlyFixedSnapshot> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return {};
-  }
-
-  const result: Record<MonthKey, MonthlyFixedSnapshot> = {};
-  for (const [monthKey, value] of Object.entries(raw as Record<string, unknown>)) {
-    const validMonthKey = tryParseMonthKey(monthKey);
-    if (!validMonthKey || !value || typeof value !== 'object' || Array.isArray(value)) {
-      continue;
-    }
-    const snap = value as Record<string, unknown>;
-    const fixedIncomesByCategory: Partial<Record<IncomeCategory, MonthlyFixedCategorySnapshot>> = {};
-
-    if (
-      snap.fixedIncomesByCategory &&
-      typeof snap.fixedIncomesByCategory === 'object' &&
-      !Array.isArray(snap.fixedIncomesByCategory)
-    ) {
-      for (const [catKey, catVal] of Object.entries(snap.fixedIncomesByCategory as Record<string, unknown>)) {
-        if (!isIncomeCategory(catKey) || !catVal || typeof catVal !== 'object' || Array.isArray(catVal)) {
-          continue;
-        }
-        const entry = catVal as Record<string, unknown>;
-        const rawCount = typeof entry.count === 'number' && Number.isFinite(entry.count)
-          ? Math.max(0, Math.floor(entry.count))
-          : 0;
-        const totalNio = MoneyService.toNonNegativeNioString(
-          typeof entry.totalNio === 'string' || typeof entry.totalNio === 'number' ? entry.totalNio : 0,
-        );
-        fixedIncomesByCategory[catKey] = { totalNio, count: rawCount };
-      }
-    }
-
-    result[validMonthKey] = {
-      fixedExpensesTotalNio: MoneyService.toNonNegativeNioString(
-        typeof snap.fixedExpensesTotalNio === 'string' || typeof snap.fixedExpensesTotalNio === 'number'
-          ? snap.fixedExpensesTotalNio
-          : 0,
-      ),
-      fixedIncomesTotalNio: MoneyService.toNonNegativeNioString(
-        typeof snap.fixedIncomesTotalNio === 'string' || typeof snap.fixedIncomesTotalNio === 'number'
-          ? snap.fixedIncomesTotalNio
-          : 0,
-      ),
-      fixedIncomesByCategory,
-      capturedAt: sanitizeIso(snap.capturedAt, nowIso),
-    };
-  }
-
-  return result;
-}
-
-function sanitizeFixedIncomes(rawIncomes: unknown, nowIso: IsoTimestampString): FixedIncomeItem[] {
-  if (!Array.isArray(rawIncomes)) {
-    return [];
-  }
-  return rawIncomes
-    .filter((i): i is FixedIncomeItem => Boolean(i && typeof i === 'object' && typeof i.name === 'string'))
-    .map((i, idx) => ({
-      id: typeof i.id === 'string' && i.id ? i.id : `finc-restored-${idx}`,
-      name: i.name.trim(),
-      amountNio: MoneyService.toNonNegativeNioString(i.amountNio),
-      category: isIncomeCategory(i.category) ? i.category : IncomeCategory.SALARIO,
-      ...sanitizeOriginAmountMeta(i as unknown as Record<string, unknown>),
-      createdAt: sanitizeIso(i.createdAt, nowIso),
-      updatedAt: sanitizeIso(i.updatedAt, nowIso),
-    }))
-    .filter((i) => i.name.length > 0);
-}
-
 function sanitizeVariableIncomes(rawVarIncomes: unknown, nowIso: IsoTimestampString): VariableIncomeItem[] {
   if (!Array.isArray(rawVarIncomes)) {
     return [];
@@ -181,23 +102,6 @@ function sanitizeVariableIncomes(rawVarIncomes: unknown, nowIso: IsoTimestampStr
       updatedAt: sanitizeIso(v.updatedAt, nowIso),
     }))
     .filter((v) => v.detail.length > 0);
-}
-
-export function sanitizeExpenses(rawExpenses: unknown, nowIso: IsoTimestampString): ExpenseItem[] {
-  if (!Array.isArray(rawExpenses)) {
-    return [];
-  }
-  return rawExpenses
-    .filter((e): e is ExpenseItem => Boolean(e && typeof e === 'object' && typeof e.name === 'string'))
-    .map((e, idx) => ({
-      id: typeof e.id === 'string' && e.id ? e.id : `exp-restored-${idx}`,
-      name: e.name.trim(),
-      amountNio: MoneyService.toNonNegativeNioString(e.amountNio),
-      ...sanitizeOriginAmountMeta(e as unknown as Record<string, unknown>),
-      createdAt: sanitizeIso(e.createdAt, nowIso),
-      updatedAt: sanitizeIso(e.updatedAt, nowIso),
-    }))
-    .filter((e) => e.name.length > 0);
 }
 
 export function sanitizeDailyExpenses(rawDaily: unknown, nowIso: IsoTimestampString): DailyExpenseItem[] {
@@ -303,12 +207,9 @@ export function sanitizeLedgerData(raw: unknown): LedgerData | null {
   const nowIso = toIsoTimestamp();
   return {
     schemaVersion: 4,
-    fixedIncomes: sanitizeFixedIncomes(data.fixedIncomes, nowIso),
     variableIncomes: sanitizeVariableIncomes(data.variableIncomes, nowIso),
-    expenses: sanitizeExpenses(data.expenses, nowIso),
     dailyExpenses: sanitizeDailyExpenses(data.dailyExpenses, nowIso),
     goals: sanitizeGoals(data.goals, nowIso),
-    monthlyFixedSnapshots: sanitizeMonthlyFixedSnapshots(data.monthlyFixedSnapshots, nowIso),
     updatedAt: sanitizeIso(data.updatedAt, nowIso),
   };
 }

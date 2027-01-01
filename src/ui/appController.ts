@@ -9,8 +9,7 @@ import {
   type LedgerData,
   type MonthKey,
 } from '../domain/dtos';
-import { CurrencyCode, ExpenseSubTab, ModalId, TabId, ThemeMode } from '../domain/enums';
-import { captureMonthFixedSnapshot } from '../domain/fixedSnapshot';
+import { CurrencyCode, ModalId, TabId, ThemeMode } from '../domain/enums';
 import { MoneyService } from '../domain/money';
 import { PreferencesService } from '../domain/preferencesService';
 import { syncAndroidStatusBarTheme } from '../native/androidBridge';
@@ -97,10 +96,6 @@ export class AppController {
       switchTab: (tab: TabId) => {
         this.navigation.switchTab(tab);
       },
-      openExpensesSubTab: (subtab: ExpenseSubTab) => {
-        this.expensesView.setSubTab(subtab);
-        this.navigation.switchTab(TabId.GASTOS);
-      },
       openModal: (modalId: ModalId) => this.modals.open(modalId),
       closeModal: (modalId: ModalId) => this.modals.close(modalId),
       showToast: (message: string, isError = false) => this.toast.show(message, isError),
@@ -114,11 +109,6 @@ export class AppController {
   }
 
   init(): void {
-    const snapshotted = captureMonthFixedSnapshot(this.state);
-    if (snapshotted !== this.state) {
-      this.persistLedger(snapshotted);
-    }
-
     this.modals.registerBeforeOpen(ModalId.EXCHANGE_RATE, () => {
       byId<HTMLInputElement>('exchange-rate-input').value = this.state.exchangeRateNioPerUsd;
     });
@@ -275,8 +265,8 @@ export class AppController {
       currentMonthKey,
     ).length;
 
-    const incomesCount = this.state.fixedIncomes.length + currentMonthVarIncomeCount;
-    const expensesCount = this.state.expenses.length + currentMonthDailyCount;
+    const incomesCount = currentMonthVarIncomeCount;
+    const expensesCount = currentMonthDailyCount;
     const goalsCount = this.state.goals.length;
 
     const applyCountBadge = (selector: string, count: number) => {
@@ -304,14 +294,6 @@ export class AppController {
         if (this.navigation.isTabId(tab)) {
           this.navigation.switchTab(tab);
         }
-        return true;
-      }
-      case 'open-expenses-subtab': {
-        const subtab = el.dataset.subtab;
-        if (subtab === ExpenseSubTab.DAILY || subtab === ExpenseSubTab.FIXED) {
-          this.expensesView.setSubTab(subtab);
-        }
-        this.navigation.switchTab(TabId.GASTOS);
         return true;
       }
       case 'shift-month': {
@@ -396,10 +378,6 @@ export class AppController {
           this.selectedMonthKey = latestKey;
         }
         this.lastKnownCurrentMonthKey = latestKey;
-        const snapshotted = captureMonthFixedSnapshot(this.state, now);
-        if (snapshotted !== this.state) {
-          this.persistLedger(snapshotted);
-        }
         this.markViewsDirty();
         this.navigation.updateHeaderTitle();
         this.refreshShell();

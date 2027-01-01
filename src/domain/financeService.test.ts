@@ -2,8 +2,8 @@ import Decimal from 'decimal.js';
 import { describe, expect, it } from 'vitest';
 import { BudgetSummaryService } from './budgetSummaryService';
 import { CATEGORY_META_MAP, EXPENSE_CATEGORIES } from './categories';
-import { toIsoTimestamp, tryParseIsoTimestamp, tryParseMonthKey } from './dateUtils';
-import { createDefaultBudgetState, type IsoTimestampString, type MonthKey } from './dtos';
+import { toIsoTimestamp, tryParseIsoTimestamp } from './dateUtils';
+import { createDefaultBudgetState, type IsoTimestampString } from './dtos';
 import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
 import { ExpenseService } from './expenseService';
 import { GoalService } from './goalService';
@@ -18,12 +18,6 @@ function iso(raw: string): IsoTimestampString {
   return parsed;
 }
 
-function mk(raw: string): MonthKey {
-  const parsed = tryParseMonthKey(raw);
-  if (!parsed) throw new Error(`Invalid test MonthKey: ${raw}`);
-  return parsed;
-}
-
 function unwrap<T>(result: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string }): T {
   expect(result.ok).toBe(true);
   if (!result.ok) {
@@ -34,22 +28,51 @@ function unwrap<T>(result: { readonly ok: true; readonly value: T } | { readonly
 
 describe('MoneyService', () => {
   it('avoids native floating-point drift on decimal addition', () => {
-    const nowIso = iso('2026-01-01T00:00:00.000Z');
+    const nowIso = iso('2026-01-01T12:00:00.000Z');
+    const refNow = new Date(2026, 0, 1, 12, 0, 0);
     const baseState = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
     let state = unwrap(
-      IncomeService.addFixedIncome(
+      IncomeService.addVariableIncome(
         baseState,
-        { name: 'Salario', amountDisplay: '1.00', category: IncomeCategory.SALARIO },
+        {
+          detail: 'Salario',
+          amountDisplay: '1.00',
+          category: IncomeCategory.SALARIO,
+          occurredAtIso: nowIso,
+        },
         nowIso,
       ),
     );
-    state = unwrap(ExpenseService.addExpense(state, { name: 'Item A', amountDisplay: '0.1' }, nowIso));
-    state = unwrap(ExpenseService.addExpense(state, { name: 'Item B', amountDisplay: '0.2' }, nowIso));
+    state = unwrap(
+      ExpenseService.addDailyExpense(
+        state,
+        {
+          detail: 'Item A',
+          amountDisplay: '0.1',
+          category: ExpenseCategory.ALIMENTACION,
+          occurredAtIso: nowIso,
+        },
+        nowIso,
+      ),
+    );
+    state = unwrap(
+      ExpenseService.addDailyExpense(
+        state,
+        {
+          detail: 'Item B',
+          amountDisplay: '0.2',
+          category: ExpenseCategory.ALIMENTACION,
+          occurredAtIso: nowIso,
+        },
+        nowIso,
+      ),
+    );
 
-    const summary = BudgetSummaryService.calculateSummary(state);
-    expect(summary.totalExpensesNio).toBe('0.3000');
-    expect(summary.remainingNio).toBe('0.7000');
-    expect(MoneyService.formatDisplay(summary.totalExpensesNio, CurrencyCode.NIO, new Decimal('36.6243'))).toBe('C$ 0.3');
+    const summary = BudgetSummaryService.calculateSummary(state, refNow);
+    expect(summary.totalDailyExpensesNio).toBe('0.3000');
+    expect(summary.availableTotalNio).toBe('0.7000');
+    expect(summary.monthlyRemainingNio).toBe('0.7000');
+    expect(MoneyService.formatDisplay(summary.totalDailyExpensesNio, CurrencyCode.NIO, new Decimal('36.6243'))).toBe('C$ 0.3');
   });
 
   it('preserves USD -> NIO -> USD round-trip conversion and updates display when rate changes', () => {
@@ -72,16 +95,18 @@ describe('Split Domain Services', () => {
     const state = createDefaultBudgetState(toIsoTimestamp(refNow));
 
     expect(state.exchangeRateNioPerUsd).toBe('36.6243');
-    expect(state.fixedIncomes).toEqual([]);
     expect(state.variableIncomes).toEqual([]);
-    expect(state.expenses).toEqual([]);
     expect(state.dailyExpenses).toEqual([]);
     expect(state.goals).toEqual([]);
 
     const summary = BudgetSummaryService.calculateSummary(state, refNow);
+    expect(summary.cumulativeIncomeNio).toBe('0.0000');
+    expect(summary.availableTotalNio).toBe('0.0000');
     expect(summary.totalIncomeNio).toBe('0.0000');
     expect(summary.totalOutflowNio).toBe('0.0000');
-    expect(summary.remainingNio).toBe('0.0000');
+    expect(summary.monthlyRemainingNio).toBe('0.0000');
+    expect(summary.isTotalNegative).toBe(false);
+    expect(summary.isMonthlyExceeded).toBe(false);
   });
 
   it('defaults theme to light, updates via PreferencesService.setTheme without altering ledger updatedAt, and preserves on resetBudget', () => {
@@ -94,10 +119,21 @@ describe('Split Domain Services', () => {
     expect(darkState.theme).toBe(ThemeMode.DARK);
     expect(darkState.updatedAt).toBe(nowIso);
 
-    const withExpense = unwrap(ExpenseService.addExpense(darkState, { name: 'Agua', amountDisplay: '150' }, nowIso));
+    const withExpense = unwrap(
+      ExpenseService.addDailyExpense(
+        darkState,
+        {
+          detail: 'Agua',
+          amountDisplay: '150',
+          category: ExpenseCategory.SERVICIOS,
+          occurredAtIso: nowIso,
+        },
+        nowIso,
+      ),
+    );
     const resetState = BudgetSummaryService.resetBudget(withExpense, iso('2026-12-29T00:00:00.000Z'));
     expect(resetState.theme).toBe(ThemeMode.DARK);
-    expect(resetState.expenses).toEqual([]);
+    expect(resetState.dailyExpenses).toEqual([]);
   });
 
   it('fixes the day-31 month overflow bug in GoalService.calculateGoalTime', () => {
@@ -115,18 +151,88 @@ describe('Split Domain Services', () => {
     expect(timeline.dateLabel).toBe('Feb 2026');
   });
 
-  it('only counts goals as monthly outflow once a contribution is actively recorded', () => {
+  it('separates cumulative available balance across months from current-month income and outflow', () => {
+    const febNow = new Date(2027, 1, 10, 12, 0, 0);
+    const janIso = toIsoTimestamp(new Date(2027, 0, 15, 12, 0, 0));
+    const febIso = toIsoTimestamp(febNow);
+    let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(janIso), janIso);
+
+    // January net surplus: +10,000 income - 2,000 expense = +8,000 carried into February
+    state = unwrap(
+      IncomeService.addVariableIncome(
+        state,
+        { detail: 'Salario Ene', amountDisplay: '10000', category: IncomeCategory.SALARIO, occurredAtIso: janIso },
+        janIso,
+      ),
+    );
+    state = unwrap(
+      ExpenseService.addDailyExpense(
+        state,
+        { detail: 'Comida Ene', amountDisplay: '2000', category: ExpenseCategory.ALIMENTACION, occurredAtIso: janIso },
+        janIso,
+      ),
+    );
+
+    // February: +3,000 income - 4,000 expense = -1,000 monthly, yet +7,000 cumulative available
+    state = unwrap(
+      IncomeService.addVariableIncome(
+        state,
+        { detail: 'Freelance Feb', amountDisplay: '3000', category: IncomeCategory.FREELANCE, occurredAtIso: febIso },
+        febIso,
+      ),
+    );
+    state = unwrap(
+      ExpenseService.addDailyExpense(
+        state,
+        { detail: 'Viaje Feb', amountDisplay: '4000', category: ExpenseCategory.TRANSPORTE, occurredAtIso: febIso },
+        febIso,
+      ),
+    );
+
+    const summary = BudgetSummaryService.calculateSummary(state, febNow);
+    expect(summary.cumulativeIncomeNio).toBe('13000.0000');
+    expect(summary.cumulativeExpensesNio).toBe('6000.0000');
+    expect(summary.availableTotalNio).toBe('7000.0000');
+    expect(summary.isTotalNegative).toBe(false);
+
+    expect(summary.totalIncomeNio).toBe('3000.0000');
+    expect(summary.totalDailyExpensesNio).toBe('4000.0000');
+    expect(summary.totalOutflowNio).toBe('4000.0000');
+    expect(summary.monthlyRemainingNio).toBe('-1000.0000');
+    expect(summary.isMonthlyExceeded).toBe(true);
+    expect(summary.allocatedPct).toBe('133');
+
+    // Overspending past total cumulative balance marks isTotalNegative true
+    state = unwrap(
+      ExpenseService.addDailyExpense(
+        state,
+        { detail: 'Emergencia', amountDisplay: '8000', category: ExpenseCategory.SALUD, occurredAtIso: febIso },
+        febIso,
+      ),
+    );
+    const negativeSummary = BudgetSummaryService.calculateSummary(state, febNow);
+    expect(negativeSummary.availableTotalNio).toBe('-1000.0000');
+    expect(negativeSummary.isTotalNegative).toBe(true);
+  });
+
+  it('only counts goals as outflow once a contribution is actively recorded', () => {
     const refNow = new Date(2026, 4, 10, 12, 0, 0);
     const nowIso = toIsoTimestamp(refNow);
     let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
     state = unwrap(
-      IncomeService.addFixedIncome(
+      IncomeService.addVariableIncome(
         state,
-        { name: 'Salario', amountDisplay: '1000', category: IncomeCategory.SALARIO },
+        { detail: 'Salario', amountDisplay: '1000', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
         nowIso,
       ),
     );
-    state = unwrap(ExpenseService.addExpense(state, { name: 'Renta', amountDisplay: '700' }, nowIso));
+    state = unwrap(
+      ExpenseService.addDailyExpense(
+        state,
+        { detail: 'Renta', amountDisplay: '700', category: ExpenseCategory.VIVIENDA, occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
     state = unwrap(
       GoalService.addGoal(
         state,
@@ -138,8 +244,8 @@ describe('Split Domain Services', () => {
     const beforeAbono = BudgetSummaryService.calculateSummary(state, refNow);
     expect(beforeAbono.totalGoalContributionsNio).toBe('0.0000');
     expect(beforeAbono.plannedGoalsMonthlyNio).toBe('500.0000');
-    expect(beforeAbono.remainingNio).toBe('300.0000');
-    expect(beforeAbono.isExceeded).toBe(false);
+    expect(beforeAbono.availableTotalNio).toBe('300.0000');
+    expect(beforeAbono.isTotalNegative).toBe(false);
 
     const goalId = state.goals[0]?.id ?? '';
     const abono = unwrap(
@@ -152,8 +258,9 @@ describe('Split Domain Services', () => {
     const afterAbono = BudgetSummaryService.calculateSummary(abono.state, refNow);
     expect(afterAbono.totalGoalContributionsNio).toBe('500.0000');
     expect(afterAbono.totalOutflowNio).toBe('1200.0000');
-    expect(afterAbono.remainingNio).toBe('-200.0000');
-    expect(afterAbono.isExceeded).toBe(true);
+    expect(afterAbono.availableTotalNio).toBe('-200.0000');
+    expect(afterAbono.isTotalNegative).toBe(true);
+    expect(afterAbono.isMonthlyExceeded).toBe(true);
   });
 
   it('caps saved amount at target and records flexible contributions with note, currency, and custom date', () => {
@@ -209,7 +316,6 @@ describe('Split Domain Services', () => {
     expect(updatedGoal?.contributions[1]?.amountNio).toBe('500.0000');
     expect(updatedGoal?.contributions[1]?.originalAmount).toBe('500');
 
-    // Invalid amount and second contribution on completed goal return explicit DomainResult failures
     expect(
       GoalService.addContributionToGoal(
         state,
@@ -226,15 +332,15 @@ describe('Split Domain Services', () => {
     ).toBe(false);
   });
 
-  it('adds fixed and variable incomes plus daily expenses with USD conversion and month filtering', () => {
+  it('adds incomes and expenses with USD conversion and separates cumulative vs monthly totals', () => {
     const refNow = new Date(2026, 10, 15, 12, 0, 0);
     const nowIso = toIsoTimestamp(refNow);
     let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
 
     state = unwrap(
-      IncomeService.addFixedIncome(
+      IncomeService.addVariableIncome(
         state,
-        { name: 'Salario', amountDisplay: '10000', category: IncomeCategory.SALARIO },
+        { detail: 'Salario', amountDisplay: '10000', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
         nowIso,
       ),
     );
@@ -278,11 +384,11 @@ describe('Split Domain Services', () => {
     );
 
     const summary = BudgetSummaryService.calculateSummary(state, refNow);
-    expect(summary.totalFixedIncomeNio).toBe('10000.0000');
-    expect(summary.totalVariableIncomeNio).toBe('3662.4300');
     expect(summary.totalIncomeNio).toBe('13662.4300');
+    expect(summary.cumulativeIncomeNio).toBe('15493.6450');
     expect(summary.totalDailyExpensesNio).toBe('366.2430');
-    expect(summary.remainingNio).toBe('13296.1870');
+    expect(summary.monthlyRemainingNio).toBe('13296.1870');
+    expect(summary.availableTotalNio).toBe('15127.4020');
   });
 
   it('validates strict non-negative parsing via tryParseNonNegative and NIO formatting helpers', () => {
@@ -307,30 +413,32 @@ describe('Split Domain Services', () => {
     const nowIso = toIsoTimestamp(refNow);
     let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
     state = unwrap(
-      IncomeService.addFixedIncome(
+      IncomeService.addVariableIncome(
         state,
-        { name: 'Salario', amountDisplay: '1000', category: IncomeCategory.SALARIO },
+        { detail: 'Salario', amountDisplay: '1000', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
         nowIso,
       ),
     );
-    state = unwrap(ExpenseService.addExpense(state, { name: 'Renta', amountDisplay: '1200' }, nowIso));
     state = unwrap(
       ExpenseService.addDailyExpense(
         state,
-        {
-          detail: 'Super',
-          amountDisplay: '550',
-          category: ExpenseCategory.ALIMENTACION,
-          occurredAtIso: nowIso,
-        },
+        { detail: 'Renta', amountDisplay: '1200', category: ExpenseCategory.VIVIENDA, occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
+    state = unwrap(
+      ExpenseService.addDailyExpense(
+        state,
+        { detail: 'Super', amountDisplay: '550', category: ExpenseCategory.ALIMENTACION, occurredAtIso: nowIso },
         nowIso,
       ),
     );
 
     const summary = BudgetSummaryService.calculateSummary(state, refNow);
     expect(summary.allocatedPct).toBe('175');
-    expect(summary.isExceeded).toBe(true);
-    expect(summary.barExpWidth + summary.barDailyWidth + summary.barGoalsWidth).toBeLessThanOrEqual(100);
+    expect(summary.isMonthlyExceeded).toBe(true);
+    expect(summary.isTotalNegative).toBe(true);
+    expect(summary.barDailyWidth + summary.barGoalsWidth).toBeLessThanOrEqual(100);
   });
 
   it('returns explicit DomainResult errors for invalid writes and keeps dynamic category maps consistent', () => {
@@ -339,39 +447,71 @@ describe('Split Domain Services', () => {
     let state = PreferencesService.setCurrency(createDefaultBudgetState(novIso), CurrencyCode.USD);
 
     expect(PreferencesService.setExchangeRate(state, '0').ok).toBe(false);
-    expect(IncomeService.addFixedIncome(state, { name: '  ', amountDisplay: '10', category: IncomeCategory.SALARIO }, novIso).ok).toBe(false);
-    expect(IncomeService.addVariableIncome(state, { detail: 'Bono', amountDisplay: '0', category: IncomeCategory.OTROS, occurredAtIso: novIso }, novIso).ok).toBe(false);
-    expect(ExpenseService.addExpense(state, { name: '', amountDisplay: '10' }, novIso).ok).toBe(false);
-    expect(ExpenseService.addDailyExpense(state, { detail: 'Pan', amountDisplay: '-5', category: ExpenseCategory.ALIMENTACION, occurredAtIso: novIso }, novIso).ok).toBe(false);
-    expect(GoalService.addGoal(state, { name: 'Moto', targetDisplay: '100', monthlyDisplay: '-10', savedDisplay: '0' }, novIso).ok).toBe(false);
+    expect(
+      IncomeService.addVariableIncome(
+        state,
+        { detail: 'Bono', amountDisplay: '0', category: IncomeCategory.OTROS, occurredAtIso: novIso },
+        novIso,
+      ).ok,
+    ).toBe(false);
+    expect(
+      ExpenseService.addDailyExpense(
+        state,
+        { detail: 'Pan', amountDisplay: '-5', category: ExpenseCategory.ALIMENTACION, occurredAtIso: novIso },
+        novIso,
+      ).ok,
+    ).toBe(false);
+    expect(
+      GoalService.addGoal(
+        state,
+        { name: 'Moto', targetDisplay: '100', monthlyDisplay: '-10', savedDisplay: '0' },
+        novIso,
+      ).ok,
+    ).toBe(false);
 
     state = unwrap(
-      IncomeService.addFixedIncome(
+      IncomeService.addVariableIncome(
         state,
-        { name: 'Consultoría', amountDisplay: '500', category: IncomeCategory.FREELANCE },
+        {
+          detail: 'Consultoría',
+          amountDisplay: '500',
+          category: IncomeCategory.FREELANCE,
+          occurredAtIso: novIso,
+        },
         novIso,
       ),
     );
-    state = unwrap(ExpenseService.addExpense(state, { name: 'Hosting', amountDisplay: '20' }, novIso));
-
-    const inc = state.fixedIncomes[0]!;
-    const exp = state.expenses[0]!;
+    state = unwrap(
+      ExpenseService.addDailyExpense(
+        state,
+        {
+          detail: 'Hosting',
+          amountDisplay: '20',
+          category: ExpenseCategory.SERVICIOS,
+          occurredAtIso: novIso,
+        },
+        novIso,
+      ),
+    );
+    const inc = state.variableIncomes[0]!;
     expect(inc.originalCurrency).toBe(CurrencyCode.USD);
     expect(inc.originalAmount).toBe('500');
     expect(inc.recordedExchangeRate).toBe('36.6243');
-    expect(state.monthlyFixedSnapshots[mk('2026-11')]).toBeDefined();
 
-    // Blank inline updates return failure result instead of zeroing amounts
-    expect(IncomeService.updateFixedIncomeAmount(state, inc.id, '', novIso).ok).toBe(false);
-    expect(ExpenseService.updateExpenseAmount(state, exp.id, '   ', novIso).ok).toBe(false);
+    const stateWithTwo = unwrap(
+      ExpenseService.addDailyExpense(
+        state,
+        {
+          detail: 'Dominio',
+          amountDisplay: '15',
+          category: ExpenseCategory.SERVICIOS,
+          occurredAtIso: novIso,
+        },
+        novIso,
+      ),
+    );
+    expect(stateWithTwo.dailyExpenses[0]?.id).not.toBe(stateWithTwo.dailyExpenses[1]?.id);
 
-    const stateWithTwo = unwrap(ExpenseService.addExpense(state, { name: 'Dominio', amountDisplay: '15' }, novIso));
-    expect(stateWithTwo.expenses[0]?.id).not.toBe(stateWithTwo.expenses[1]?.id);
-
-    const reset = BudgetSummaryService.resetBudget(stateWithTwo, novIso);
-    expect(reset.monthlyFixedSnapshots).toEqual({});
-
-    // Dynamic Object.fromEntries category maps cover every enum member accurately
     for (const cat of EXPENSE_CATEGORIES) {
       expect(CATEGORY_META_MAP[cat.code]).toEqual(cat);
     }

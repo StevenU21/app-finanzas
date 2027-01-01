@@ -6,18 +6,10 @@ import { CurrencyCode, ExpenseCategory, IncomeCategory } from '../../domain/enum
 import { MoneyService } from '../../domain/money';
 import { resolveOptionalDetail } from '../dom';
 import { renderExpenseAnalyticsDashboardHtml } from './analyticsView';
-import {
-  renderDailyExpensesListHtml,
-  renderExpenseCategoryPickerGridHtml,
-  renderFixedExpensesListHtml,
-} from './expensesView';
+import { renderDailyExpensesListHtml, renderExpenseCategoryPickerGridHtml } from './expensesView';
 import { renderContributePresetsHtml, renderGoalsListHtml } from './goalsView';
 import { renderHomeNextGoalHtml, renderHomeRecentActivityHtml } from './homeView';
-import {
-  renderFixedIncomesListHtml,
-  renderIncomeCategoryPickerGridHtml,
-  renderVariableIncomesListHtml,
-} from './incomesView';
+import { renderIncomeCategoryPickerGridHtml, renderVariableIncomesListHtml } from './incomesView';
 import { renderBackupCurrentSummaryHtml } from './settingsView';
 
 function mk(raw: string): MonthKey {
@@ -79,14 +71,13 @@ describe('Pure View Renderers', () => {
     expect(presetsHtml).toContain('Completar: C$ 750');
   });
 
-  it('renders future-month daily average placeholder and MTD cutoff label', () => {
+  it('renders future-month daily average placeholder and MTD cutoff label without fixed references', () => {
     const baseDashboard: MonthDashboardData = {
       selectedMonthKey: mk('2026-12'),
       monthLabel: 'Diciembre 2026',
       dailyTotalNio: nio('1200'),
-      fixedTotalNio: nio('5000'),
       goalContributionsNio: nio('0'),
-      combinedTotalNio: nio('6200'),
+      combinedTotalNio: nio('1200'),
       transactionCount: 3,
       dailyAverageNio: null,
       previousMonthDailyTotalNio: nio('1000'),
@@ -107,18 +98,18 @@ describe('Pure View Renderers', () => {
     );
     expect(html).toContain('Mes futuro');
     expect(html).toContain('+20% (al día 10)');
+    expect(html).not.toContain('Fijos');
   });
 
-  it('renders backup summary counts cleanly', () => {
+  it('renders unified backup summary counts cleanly', () => {
     const html = renderBackupCurrentSummaryHtml({
-      fixedIncomes: 2,
-      variableIncomes: 5,
-      fixedExpenses: 3,
-      dailyExpenses: 12,
+      incomes: 5,
+      expenses: 12,
       goals: 1,
       totalContributions: 4,
     });
-    expect(html).toContain('Ing. fijos:');
+    expect(html).toContain('Ingresos:');
+    expect(html).toContain('Gastos:');
     expect(html).toContain('>12<');
     expect(html).toContain('>4<');
   });
@@ -138,7 +129,7 @@ describe('Pure View Renderers', () => {
     expect(expenseHtml).toMatch(/data-category="ENTRETENIMIENTO"[\s\S]*?aria-pressed="true"/);
     expect(expenseHtml).toMatch(/data-category="ALIMENTACION"[\s\S]*?aria-pressed="false"/);
 
-    const incomeHtml = renderIncomeCategoryPickerGridHtml(IncomeCategory.INVERSIONES, 'pick-var-income-category');
+    const incomeHtml = renderIncomeCategoryPickerGridHtml(IncomeCategory.INVERSIONES);
     expect(incomeHtml).toContain('Freelance');
     expect(incomeHtml).toContain('Inversión');
     expect(incomeHtml).toContain('aria-label="Freelance / Extra"');
@@ -169,7 +160,7 @@ describe('Pure View Renderers', () => {
     expect(goalHtml).toContain('&lt;script&gt;xss()&lt;/script&gt;');
   });
 
-  it('groups daily expenses and variable incomes by date and uses tap-to-edit on fixed lists and goals', () => {
+  it('groups expenses and incomes by date and uses tap-to-edit on goal monthly reference', () => {
     const dailyHtml = renderDailyExpensesListHtml(
       [
         {
@@ -216,35 +207,6 @@ describe('Pure View Renderers', () => {
     );
     expect(varIncHtml).toContain('>Hoy<');
     expect(varIncHtml).not.toContain('<script>');
-
-    const fixedExpRead = renderFixedExpensesListHtml([
-      { id: 'e1', name: 'Renta', pct: '30', inputVal: '8000', formattedAmount: 'C$ 8,000', symbol: 'C$', isEditing: false },
-    ]);
-    expect(fixedExpRead).toContain('data-action="start-edit-expense"');
-    expect(fixedExpRead).not.toContain('<input');
-
-    const fixedExpEdit = renderFixedExpensesListHtml([
-      { id: 'e1', name: 'Renta', pct: '30', inputVal: '8000', formattedAmount: 'C$ 8,000', symbol: 'C$', isEditing: true },
-    ]);
-    expect(fixedExpEdit).toContain('<input');
-    expect(fixedExpEdit).toContain('data-action="finish-edit-expense"');
-
-    const fixedIncRead = renderFixedIncomesListHtml([
-      {
-        id: 'fi1',
-        name: 'Salario',
-        categoryLabel: 'Salario',
-        categoryIcon: 'briefcase',
-        badgeClass: 'bg-emerald-50',
-        pct: '100',
-        inputVal: '25000',
-        formattedAmount: 'C$ 25,000',
-        symbol: 'C$',
-        isEditing: false,
-      },
-    ]);
-    expect(fixedIncRead).toContain('data-action="start-edit-fixed-income"');
-    expect(fixedIncRead).not.toContain('<input');
 
     const goalRead = renderGoalsListHtml([
       {

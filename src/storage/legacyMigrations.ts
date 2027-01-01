@@ -1,15 +1,10 @@
-import { toIsoTimestamp } from '../domain/dateUtils';
-import type { BudgetState, FixedIncomeItem, IsoTimestampString } from '../domain/dtos';
-import { IncomeCategory } from '../domain/enums';
+import { toIsoTimestamp, tryParseIsoTimestamp } from '../domain/dateUtils';
+import type { BudgetState, DailyExpenseItem, IsoTimestampString, VariableIncomeItem } from '../domain/dtos';
+import { ExpenseCategory, IncomeCategory } from '../domain/enums';
 import { MoneyService } from '../domain/money';
-import {
-  sanitizeCommonMeta,
-  sanitizeDailyExpenses,
-  sanitizeExpenses,
-  sanitizeGoals,
-} from './stateSanitizer';
+import { sanitizeCommonMeta, sanitizeDailyExpenses, sanitizeGoals } from './stateSanitizer';
 
-function scalarIncomeToFixedIncomes(rawIncome: unknown, nowIso: IsoTimestampString): FixedIncomeItem[] {
+function scalarIncomeToVariableIncomes(rawIncome: unknown, occurredAtIso: IsoTimestampString): VariableIncomeItem[] {
   const incomeDec = MoneyService.toNonNegativeDecimal(
     typeof rawIncome === 'string' || typeof rawIncome === 'number' ? rawIncome : 0,
   );
@@ -18,14 +13,38 @@ function scalarIncomeToFixedIncomes(rawIncome: unknown, nowIso: IsoTimestampStri
   }
   return [
     {
-      id: 'finc-migrated-1',
-      name: 'Salario Mensual',
+      id: 'vinc-migrated-1',
+      detail: 'Salario',
       amountNio: MoneyService.toBaseNioString(incomeDec),
       category: IncomeCategory.SALARIO,
-      createdAt: nowIso,
-      updatedAt: nowIso,
+      occurredAt: occurredAtIso,
+      createdAt: occurredAtIso,
+      updatedAt: occurredAtIso,
     },
   ];
+}
+
+function legacyExpensesToDailyExpenses(rawExpenses: unknown, nowIso: IsoTimestampString): DailyExpenseItem[] {
+  if (!Array.isArray(rawExpenses)) {
+    return [];
+  }
+  return rawExpenses
+    .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === 'object' && typeof e.name === 'string'))
+    .map((e, idx) => {
+      const occurredAt = tryParseIsoTimestamp(e.createdAt) ?? nowIso;
+      return {
+        id: typeof e.id === 'string' && e.id ? e.id : `dexp-migrated-${idx}`,
+        detail: (e.name as string).trim(),
+        amountNio: MoneyService.toNonNegativeNioString(
+          typeof e.amountNio === 'string' || typeof e.amountNio === 'number' ? e.amountNio : 0,
+        ),
+        category: ExpenseCategory.SERVICIOS,
+        occurredAt,
+        createdAt: occurredAt,
+        updatedAt: tryParseIsoTimestamp(e.updatedAt) ?? occurredAt,
+      };
+    })
+    .filter((item) => item.detail.length > 0);
 }
 
 export function migrateV2OrV3ToV4(raw: unknown): BudgetState | null {
@@ -40,15 +59,14 @@ export function migrateV2OrV3ToV4(raw: unknown): BudgetState | null {
 
   const nowIso = toIsoTimestamp();
   const meta = sanitizeCommonMeta(data, nowIso);
+  const migratedExpenses = legacyExpensesToDailyExpenses(data.expenses, meta.updatedAt);
+  const existingDaily = data.schemaVersion === 3 ? sanitizeDailyExpenses(data.dailyExpenses, meta.updatedAt) : [];
 
   return {
     schemaVersion: 4,
     ...meta,
-    fixedIncomes: scalarIncomeToFixedIncomes(data.incomeNio, nowIso),
-    variableIncomes: [],
-    expenses: sanitizeExpenses(data.expenses, nowIso),
-    dailyExpenses: data.schemaVersion === 3 ? sanitizeDailyExpenses(data.dailyExpenses, nowIso) : [],
-    goals: sanitizeGoals(data.goals, nowIso),
-    monthlyFixedSnapshots: {},
+    variableIncomes: scalarIncomeToVariableIncomes(data.incomeNio, meta.updatedAt),
+    dailyExpenses: [...migratedExpenses, ...existingDaily],
+    goals: sanitizeGoals(data.goals, meta.updatedAt),
   };
 }

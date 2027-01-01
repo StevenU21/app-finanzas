@@ -176,7 +176,6 @@ export function buildMonthlyColumnChartSvg(
 ): string {
   const slots: ColumnChartSlot[] = series.map((point) => {
     const daily = MoneyService.parseDecimal(point.dailyTotalNio);
-    const fixed = MoneyService.parseDecimal(point.fixedTotalNio);
     const goals = MoneyService.parseDecimal(point.goalContributionsNio);
 
     if (mode === 'daily') {
@@ -197,13 +196,8 @@ export function buildMonthlyColumnChartSvg(
     return {
       monthKey: point.monthKey,
       shortLabel: point.shortLabel,
-      total: fixed.plus(daily).plus(goals),
+      total: daily.plus(goals),
       segments: [
-        {
-          value: fixed,
-          selectedFill: 'var(--chart-fixed-selected)',
-          defaultFill: 'var(--chart-fixed-default)',
-        },
         {
           value: daily,
           selectedFill: 'var(--chart-exp-selected)',
@@ -230,41 +224,18 @@ export function buildMonthlyColumnChartSvg(
 export function buildIncomeColumnChartSvg(
   series: readonly MonthlyIncomeComparisonPoint[],
   selectedMonthKey: MonthKey,
-  mode: 'variable' | 'combined',
   currency: CurrencyCode,
   rate: Decimal,
 ): string {
   const slots: ColumnChartSlot[] = series.map((point) => {
-    const variable = MoneyService.parseDecimal(point.variableTotalNio);
-    const fixed = MoneyService.parseDecimal(point.fixedTotalNio);
-
-    if (mode === 'variable') {
-      return {
-        monthKey: point.monthKey,
-        shortLabel: point.shortLabel,
-        total: variable,
-        segments: [
-          {
-            value: variable,
-            selectedFill: 'var(--chart-inc-selected)',
-            defaultFill: 'var(--chart-inc-default)',
-          },
-        ],
-      };
-    }
-
+    const total = MoneyService.parseDecimal(point.totalNio);
     return {
       monthKey: point.monthKey,
       shortLabel: point.shortLabel,
-      total: fixed.plus(variable),
+      total,
       segments: [
         {
-          value: fixed,
-          selectedFill: 'var(--chart-inc-fixed-selected)',
-          defaultFill: 'var(--chart-inc-fixed-default)',
-        },
-        {
-          value: variable,
+          value: total,
           selectedFill: 'var(--chart-inc-selected)',
           defaultFill: 'var(--chart-inc-default)',
         },

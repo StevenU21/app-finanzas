@@ -12,10 +12,8 @@ export interface FinanzaMetaBackupEnvelope {
 }
 
 export interface StateSummaryCounts {
-  readonly fixedIncomes: number;
-  readonly variableIncomes: number;
-  readonly fixedExpenses: number;
-  readonly dailyExpenses: number;
+  readonly incomes: number;
+  readonly expenses: number;
   readonly goals: number;
   readonly totalContributions: number;
 }
@@ -65,10 +63,8 @@ export const BackupService = {
   buildStateSummaryCounts(state: BudgetState): StateSummaryCounts {
     const totalContributions = state.goals.reduce((sum, goal) => sum + goal.contributions.length, 0);
     return {
-      fixedIncomes: state.fixedIncomes.length,
-      variableIncomes: state.variableIncomes.length,
-      fixedExpenses: state.expenses.length,
-      dailyExpenses: state.dailyExpenses.length,
+      incomes: state.variableIncomes.length,
+      expenses: state.dailyExpenses.length,
       goals: state.goals.length,
       totalContributions,
     };

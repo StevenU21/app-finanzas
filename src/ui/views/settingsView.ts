@@ -10,10 +10,8 @@ import type { AppView, AppViewContext } from '../types';
 
 export function renderBackupCurrentSummaryHtml(counts: StateSummaryCounts): string {
   const items = [
-    { label: 'Ing. fijos', value: counts.fixedIncomes, cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/70' },
-    { label: 'Ing. variables', value: counts.variableIncomes, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70' },
-    { label: 'Gastos fijos', value: counts.fixedExpenses, cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70' },
-    { label: 'Gastos diarios', value: counts.dailyExpenses, cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70' },
+    { label: 'Ingresos', value: counts.incomes, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70' },
+    { label: 'Gastos', value: counts.expenses, cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70' },
     { label: 'Metas', value: counts.goals, cls: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/70' },
     { label: 'Abonos', value: counts.totalContributions, cls: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700' },
   ];
@@ -47,22 +45,14 @@ export function renderBackupImportPreviewHtml(preview: BackupPreview, sourceName
           ${escapeHtml(preview.displayCurrency)} · C$ ${escapeHtml(preview.exchangeRateNioPerUsd)}
         </span>
       </div>
-      <div class="grid grid-cols-3 gap-1.5 text-xs">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
         <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
-          <span class="text-slate-400 block text-xs">Ing. fijos</span>
-          <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.fixedIncomes}</strong>
+          <span class="text-slate-400 block text-xs">Ingresos</span>
+          <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.incomes}</strong>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
-          <span class="text-slate-400 block text-xs">Ing. var.</span>
-          <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.variableIncomes}</strong>
-        </div>
-        <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
-          <span class="text-slate-400 block text-xs">Gastos fijos</span>
-          <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.fixedExpenses}</strong>
-        </div>
-        <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
-          <span class="text-slate-400 block text-xs">Gastos diarios</span>
-          <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.dailyExpenses}</strong>
+          <span class="text-slate-400 block text-xs">Gastos</span>
+          <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.expenses}</strong>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
           <span class="text-slate-400 block text-xs">Metas</span>

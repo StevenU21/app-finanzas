@@ -7,7 +7,6 @@ import {
   isoToLocalMonthKey,
   shiftMonthKey,
   toLocalMonthKey,
-  tryParseMonthKey,
 } from './dateUtils';
 import type {
   BudgetState,
@@ -25,7 +24,6 @@ import type {
   VariableIncomeItem,
 } from './dtos';
 import { ExpenseCategory, IncomeCategory } from './enums';
-import { isFixedItemActiveInMonth } from './fixedSnapshot';
 import { INCOME_CATEGORIES, INCOME_CATEGORY_META_MAP } from './incomeCategories';
 import { MoneyService } from './money';
 
@@ -200,74 +198,13 @@ function computeDeltaPct(currentDec: Decimal, previousDec: Decimal): number | nu
     .toNumber();
 }
 
-function resolveFixedExpenseTotalForMonth(
-  state: BudgetState,
-  monthKey: MonthKey,
-  currentMonthKey: MonthKey,
-): Decimal {
-  const snapshot = state.monthlyFixedSnapshots[monthKey];
-  if (monthKey < currentMonthKey && snapshot) {
-    return MoneyService.toNonNegativeDecimal(snapshot.fixedExpensesTotalNio);
-  }
-  return state.expenses.reduce((sum, item) => {
-    if (!isFixedItemActiveInMonth(item.createdAt, monthKey)) {
-      return sum;
-    }
-    return sum.plus(MoneyService.toNonNegativeDecimal(item.amountNio));
-  }, ZERO);
-}
-
-function resolveFixedIncomeForMonth(
-  state: BudgetState,
-  monthKey: MonthKey,
-  currentMonthKey: MonthKey,
-): { readonly totalDec: Decimal; readonly byCategory: Map<IncomeCategory, CategoryBucket> } {
-  const byCategory = new Map<IncomeCategory, CategoryBucket>();
-  const snapshot = state.monthlyFixedSnapshots[monthKey];
-
-  if (monthKey < currentMonthKey && snapshot) {
-    for (const [catKey, entry] of Object.entries(snapshot.fixedIncomesByCategory)) {
-      if (!entry) continue;
-      byCategory.set(catKey as IncomeCategory, {
-        total: MoneyService.toNonNegativeDecimal(entry.totalNio),
-        count: entry.count,
-      });
-    }
-    return {
-      totalDec: MoneyService.toNonNegativeDecimal(snapshot.fixedIncomesTotalNio),
-      byCategory,
-    };
-  }
-
-  let totalDec = ZERO;
-  for (const item of state.fixedIncomes) {
-    if (!isFixedItemActiveInMonth(item.createdAt, monthKey)) {
-      continue;
-    }
-    const amount = MoneyService.toNonNegativeDecimal(item.amountNio);
-    totalDec = totalDec.plus(amount);
-    const existing = byCategory.get(item.category);
-    if (existing) {
-      existing.total = existing.total.plus(amount);
-      existing.count += 1;
-    } else {
-      byCategory.set(item.category, { total: amount, count: 1 });
-    }
-  }
-
-  return { totalDec, byCategory };
-}
-
 function buildExpensePointFromBuckets(
-  state: BudgetState,
   monthKey: MonthKey,
-  currentMonthKey: MonthKey,
   expenseBuckets: Map<MonthKey, MonthBucket<DailyExpenseItem>>,
   goalContribByMonth: Map<MonthKey, Decimal>,
 ): MonthlyComparisonPoint {
   const bucket = expenseBuckets.get(monthKey);
   const dailyTotalDec = bucket ? bucket.totalDec : ZERO;
-  const fixedTotalDec = resolveFixedExpenseTotalForMonth(state, monthKey, currentMonthKey);
   const goalContribDec = goalContribByMonth.get(monthKey) ?? ZERO;
 
   return {
@@ -275,39 +212,37 @@ function buildExpensePointFromBuckets(
     shortLabel: formatMonthLabel(monthKey, true),
     fullLabel: formatMonthLabel(monthKey, false),
     dailyTotalNio: MoneyService.toBaseNioString(dailyTotalDec),
-    fixedTotalNio: MoneyService.toBaseNioString(fixedTotalDec),
     goalContributionsNio: MoneyService.toBaseNioString(goalContribDec),
-    combinedTotalNio: MoneyService.toBaseNioString(dailyTotalDec.plus(fixedTotalDec).plus(goalContribDec)),
+    combinedTotalNio: MoneyService.toBaseNioString(dailyTotalDec.plus(goalContribDec)),
     transactionCount: bucket ? bucket.items.length : 0,
   };
 }
 
 function buildIncomePointFromBuckets(
-  state: BudgetState,
   monthKey: MonthKey,
-  currentMonthKey: MonthKey,
   incomeBuckets: Map<MonthKey, MonthBucket<VariableIncomeItem>>,
 ): MonthlyIncomeComparisonPoint {
   const bucket = incomeBuckets.get(monthKey);
-  const variableTotalDec = bucket ? bucket.totalDec : ZERO;
-  const { totalDec: fixedTotalDec } = resolveFixedIncomeForMonth(state, monthKey, currentMonthKey);
+  const totalDec = bucket ? bucket.totalDec : ZERO;
 
   return {
     monthKey,
     shortLabel: formatMonthLabel(monthKey, true),
     fullLabel: formatMonthLabel(monthKey, false),
-    variableTotalNio: MoneyService.toBaseNioString(variableTotalDec),
-    fixedTotalNio: MoneyService.toBaseNioString(fixedTotalDec),
-    combinedTotalNio: MoneyService.toBaseNioString(variableTotalDec.plus(fixedTotalDec)),
+    totalNio: MoneyService.toBaseNioString(totalDec),
     transactionCount: bucket ? bucket.items.length : 0,
   };
 }
 
-function buildExpenseBreakdownFromItems(
-  monthItems: readonly DailyExpenseItem[],
-): readonly CategoryBreakdownItem[] {
-  const totalsByCat = new Map<ExpenseCategory, CategoryBucket>();
-  for (const cat of EXPENSE_CATEGORIES) {
+function buildBreakdownFromItems<
+  C extends string,
+  T extends { readonly category: C; readonly amountNio: NioDecimalString },
+>(
+  catalog: readonly { readonly code: C }[],
+  monthItems: readonly T[],
+): { readonly category: C; readonly totalNio: NioDecimalString; readonly count: number; readonly percent: number }[] {
+  const totalsByCat = new Map<C, CategoryBucket>();
+  for (const cat of catalog) {
     totalsByCat.set(cat.code, { total: ZERO, count: 0 });
   }
 
@@ -318,45 +253,7 @@ function buildExpenseBreakdownFromItems(
     addToCategoryBucket(totalsByCat, item.category, amount);
   }
 
-  return buildCategoryBreakdown(EXPENSE_CATEGORIES, totalsByCat, grandTotal);
-}
-
-function buildIncomeBreakdownFromItems(
-  state: BudgetState,
-  monthKey: MonthKey,
-  currentMonthKey: MonthKey,
-  monthVarItems: readonly VariableIncomeItem[],
-): { readonly categories: readonly IncomeCategoryBreakdownItem[]; readonly fixedCount: number } {
-  const { totalDec: fixedTotalDec, byCategory: fixedByCat } = resolveFixedIncomeForMonth(
-    state,
-    monthKey,
-    currentMonthKey,
-  );
-  const totalsByCat = new Map<IncomeCategory, CategoryBucket>();
-  let fixedCount = 0;
-
-  for (const cat of INCOME_CATEGORIES) {
-    const fixedEntry = fixedByCat.get(cat.code);
-    if (fixedEntry) {
-      fixedCount += fixedEntry.count;
-    }
-    totalsByCat.set(cat.code, {
-      total: fixedEntry ? fixedEntry.total : ZERO,
-      count: fixedEntry ? fixedEntry.count : 0,
-    });
-  }
-
-  let grandTotal = fixedTotalDec;
-  for (const item of monthVarItems) {
-    const amount = MoneyService.toNonNegativeDecimal(item.amountNio);
-    grandTotal = grandTotal.plus(amount);
-    addToCategoryBucket(totalsByCat, item.category, amount);
-  }
-
-  return {
-    categories: buildCategoryBreakdown(INCOME_CATEGORIES, totalsByCat, grandTotal),
-    fixedCount,
-  };
+  return buildCategoryBreakdown(catalog, totalsByCat, grandTotal);
 }
 
 export const AnalyticsService = {
@@ -383,7 +280,10 @@ export const AnalyticsService = {
     dailyExpenses: readonly DailyExpenseItem[],
     monthKey: MonthKey,
   ): readonly CategoryBreakdownItem[] {
-    return buildExpenseBreakdownFromItems(this.getDailyExpensesForMonth(dailyExpenses, monthKey));
+    return buildBreakdownFromItems(
+      EXPENSE_CATEGORIES,
+      this.getDailyExpensesForMonth(dailyExpenses, monthKey),
+    );
   },
 
   calculateMonthlyComparison(
@@ -392,13 +292,12 @@ export const AnalyticsService = {
     monthsCount = 6,
     now: Date = new Date(),
   ): readonly MonthlyComparisonPoint[] {
-    const currentMonthKey = toLocalMonthKey(now);
     const expenseBuckets = groupByMonth(state.dailyExpenses);
     const goalContribByMonth = groupGoalContributionsByMonth(state.goals);
     const windowEnd = resolveChartWindowEnd(selectedMonthKey, monthsCount, now);
 
     return buildMonthlySeries(windowEnd, monthsCount, (monthKey) =>
-      buildExpensePointFromBuckets(state, monthKey, currentMonthKey, expenseBuckets, goalContribByMonth),
+      buildExpensePointFromBuckets(monthKey, expenseBuckets, goalContribByMonth),
     );
   },
 
@@ -411,13 +310,7 @@ export const AnalyticsService = {
     const expenseBuckets = groupByMonth(state.dailyExpenses);
     const goalContribByMonth = groupGoalContributionsByMonth(state.goals);
 
-    const selectedPoint = buildExpensePointFromBuckets(
-      state,
-      selectedMonthKey,
-      currentMonthKey,
-      expenseBuckets,
-      goalContribByMonth,
-    );
+    const selectedPoint = buildExpensePointFromBuckets(selectedMonthKey, expenseBuckets, goalContribByMonth);
     const dailyTotalDec = MoneyService.parseDecimal(selectedPoint.dailyTotalNio);
     const daysElapsed = getDaysElapsedInMonth(selectedMonthKey, now);
     const dailyAverageNio = daysElapsed > 0 ? MoneyService.toBaseNioString(dailyTotalDec.div(daysElapsed)) : null;
@@ -427,12 +320,15 @@ export const AnalyticsService = {
     const prevDailyDec = sumBucketUpToDay(expenseBuckets.get(prevMonthKey), comparisonCutoffDay);
     const vsPreviousMonthPct = computeDeltaPct(dailyTotalDec, prevDailyDec);
 
-    const categories = buildExpenseBreakdownFromItems(expenseBuckets.get(selectedMonthKey)?.items ?? []);
+    const categories = buildBreakdownFromItems(
+      EXPENSE_CATEGORIES,
+      expenseBuckets.get(selectedMonthKey)?.items ?? [],
+    );
     const topCategory = categories.find((cat) => MoneyService.parseDecimal(cat.totalNio).greaterThan(0)) ?? null;
 
     const windowEnd = resolveChartWindowEnd(selectedMonthKey, 6, now);
     const monthlySeries = buildMonthlySeries(windowEnd, 6, (monthKey) =>
-      buildExpensePointFromBuckets(state, monthKey, currentMonthKey, expenseBuckets, goalContribByMonth),
+      buildExpensePointFromBuckets(monthKey, expenseBuckets, goalContribByMonth),
     );
 
     const historyKeys = new Set<MonthKey>([
@@ -441,24 +337,15 @@ export const AnalyticsService = {
       ...expenseBuckets.keys(),
       ...goalContribByMonth.keys(),
     ]);
-    for (const rawKey of Object.keys(state.monthlyFixedSnapshots)) {
-      const validKey = tryParseMonthKey(rawKey);
-      if (validKey) {
-        historyKeys.add(validKey);
-      }
-    }
 
     const monthlyHistoryTable = Array.from(historyKeys)
       .sort((a, b) => b.localeCompare(a))
-      .map((key) =>
-        buildExpensePointFromBuckets(state, key, currentMonthKey, expenseBuckets, goalContribByMonth),
-      );
+      .map((key) => buildExpensePointFromBuckets(key, expenseBuckets, goalContribByMonth));
 
     return {
       selectedMonthKey,
       monthLabel: formatMonthLabel(selectedMonthKey, false),
       dailyTotalNio: selectedPoint.dailyTotalNio,
-      fixedTotalNio: selectedPoint.fixedTotalNio,
       goalContributionsNio: selectedPoint.goalContributionsNio,
       combinedTotalNio: selectedPoint.combinedTotalNio,
       transactionCount: selectedPoint.transactionCount,
@@ -495,10 +382,11 @@ export const AnalyticsService = {
   calculateIncomeCategoryBreakdown(
     state: BudgetState,
     monthKey: MonthKey,
-    now: Date = new Date(),
   ): readonly IncomeCategoryBreakdownItem[] {
-    const monthVarItems = this.getVariableIncomesForMonth(state.variableIncomes, monthKey);
-    return buildIncomeBreakdownFromItems(state, monthKey, toLocalMonthKey(now), monthVarItems).categories;
+    return buildBreakdownFromItems(
+      INCOME_CATEGORIES,
+      this.getVariableIncomesForMonth(state.variableIncomes, monthKey),
+    );
   },
 
   calculateMonthlyIncomeComparison(
@@ -507,12 +395,11 @@ export const AnalyticsService = {
     monthsCount = 6,
     now: Date = new Date(),
   ): readonly MonthlyIncomeComparisonPoint[] {
-    const currentMonthKey = toLocalMonthKey(now);
     const incomeBuckets = groupByMonth(state.variableIncomes);
     const windowEnd = resolveChartWindowEnd(selectedMonthKey, monthsCount, now);
 
     return buildMonthlySeries(windowEnd, monthsCount, (monthKey) =>
-      buildIncomePointFromBuckets(state, monthKey, currentMonthKey, incomeBuckets),
+      buildIncomePointFromBuckets(monthKey, incomeBuckets),
     );
   },
 
@@ -524,52 +411,37 @@ export const AnalyticsService = {
     const currentMonthKey = toLocalMonthKey(now);
     const incomeBuckets = groupByMonth(state.variableIncomes);
 
-    const selectedPoint = buildIncomePointFromBuckets(state, selectedMonthKey, currentMonthKey, incomeBuckets);
-    const variableTotalDec = MoneyService.parseDecimal(selectedPoint.variableTotalNio);
+    const selectedPoint = buildIncomePointFromBuckets(selectedMonthKey, incomeBuckets);
+    const totalDec = MoneyService.parseDecimal(selectedPoint.totalNio);
 
     const comparisonCutoffDay = selectedMonthKey === currentMonthKey ? Math.max(1, now.getDate()) : null;
     const prevMonthKey = shiftMonthKey(selectedMonthKey, -1);
-    const prevVarDec = sumBucketUpToDay(incomeBuckets.get(prevMonthKey), comparisonCutoffDay);
-    const vsPreviousMonthPct = computeDeltaPct(variableTotalDec, prevVarDec);
+    const prevTotalDec = sumBucketUpToDay(incomeBuckets.get(prevMonthKey), comparisonCutoffDay);
+    const vsPreviousMonthPct = computeDeltaPct(totalDec, prevTotalDec);
 
-    const { categories, fixedCount } = buildIncomeBreakdownFromItems(
-      state,
-      selectedMonthKey,
-      currentMonthKey,
+    const categories = buildBreakdownFromItems(
+      INCOME_CATEGORIES,
       incomeBuckets.get(selectedMonthKey)?.items ?? [],
     );
     const topCategory = categories.find((cat) => MoneyService.parseDecimal(cat.totalNio).greaterThan(0)) ?? null;
 
     const windowEnd = resolveChartWindowEnd(selectedMonthKey, 6, now);
     const monthlySeries = buildMonthlySeries(windowEnd, 6, (monthKey) =>
-      buildIncomePointFromBuckets(state, monthKey, currentMonthKey, incomeBuckets),
+      buildIncomePointFromBuckets(monthKey, incomeBuckets),
     );
 
-    const historyKeys = new Set<MonthKey>([
-      currentMonthKey,
-      selectedMonthKey,
-      ...incomeBuckets.keys(),
-    ]);
-    for (const rawKey of Object.keys(state.monthlyFixedSnapshots)) {
-      const validKey = tryParseMonthKey(rawKey);
-      if (validKey) {
-        historyKeys.add(validKey);
-      }
-    }
+    const historyKeys = new Set<MonthKey>([currentMonthKey, selectedMonthKey, ...incomeBuckets.keys()]);
 
     const monthlyHistoryTable = Array.from(historyKeys)
       .sort((a, b) => b.localeCompare(a))
-      .map((key) => buildIncomePointFromBuckets(state, key, currentMonthKey, incomeBuckets));
+      .map((key) => buildIncomePointFromBuckets(key, incomeBuckets));
 
     return {
       selectedMonthKey,
       monthLabel: formatMonthLabel(selectedMonthKey, false),
-      variableTotalNio: selectedPoint.variableTotalNio,
-      fixedTotalNio: selectedPoint.fixedTotalNio,
-      combinedTotalNio: selectedPoint.combinedTotalNio,
+      totalNio: selectedPoint.totalNio,
       transactionCount: selectedPoint.transactionCount,
-      fixedCount,
-      previousMonthVariableTotalNio: MoneyService.toBaseNioString(prevVarDec),
+      previousMonthTotalNio: MoneyService.toBaseNioString(prevTotalDec),
       comparisonCutoffDay,
       vsPreviousMonthPct,
       topCategory,

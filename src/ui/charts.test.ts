@@ -30,7 +30,6 @@ const nio = (raw: string) => MoneyService.toNonNegativeNioString(raw);
 
 describe('SVG Charts', () => {
   it('renders monthly expense column chart in daily and combined modes with highlight and XSS escaping', () => {
-    // Intentionally hostile persisted monthKey to verify SVG attribute escaping
     const hostileMonthKey = '2026-11" onclick="alert(1)' as MonthKey;
     const series: readonly MonthlyComparisonPoint[] = [
       {
@@ -38,9 +37,8 @@ describe('SVG Charts', () => {
         shortLabel: 'Oct',
         fullLabel: 'Octubre 2026',
         dailyTotalNio: nio('1500'),
-        fixedTotalNio: nio('3000'),
         goalContributionsNio: nio('500'),
-        combinedTotalNio: nio('5000'),
+        combinedTotalNio: nio('2000'),
         transactionCount: 4,
       },
       {
@@ -48,7 +46,6 @@ describe('SVG Charts', () => {
         shortLabel: '<script>alert(1)</script>',
         fullLabel: 'Noviembre 2026',
         dailyTotalNio: nio('3662.43'),
-        fixedTotalNio: nio('0'),
         goalContributionsNio: nio('0'),
         combinedTotalNio: nio('3662.43'),
         transactionCount: 2,
@@ -59,14 +56,13 @@ describe('SVG Charts', () => {
     expect(dailySvg).toContain('var(--chart-highlight)');
     expect(dailySvg).toContain('1.5k');
     expect(dailySvg).toContain('var(--chart-exp-selected)');
-    expect(dailySvg).not.toContain('var(--chart-fixed-selected)');
+    expect(dailySvg).not.toContain('var(--chart-goal-selected)');
     expect(dailySvg).not.toContain('<script>');
     expect(dailySvg).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(dailySvg).toContain('data-month="2026-11&quot; onclick=&quot;alert(1)"');
     expect(dailySvg).not.toMatch(/NaN|Infinity/);
 
     const combinedSvg = buildMonthlyColumnChartSvg(series, mk('2026-10'), 'combined', CurrencyCode.USD, BCN_RATE);
-    expect(combinedSvg).toContain('var(--chart-fixed-selected)');
     expect(combinedSvg).toContain('var(--chart-exp-selected)');
     expect(combinedSvg).toContain('var(--chart-goal-selected)');
     expect(combinedSvg).toContain('>100<');
@@ -80,7 +76,6 @@ describe('SVG Charts', () => {
         shortLabel: 'Nov',
         fullLabel: 'Noviembre 2026',
         dailyTotalNio: nio('0'),
-        fixedTotalNio: nio('0'),
         goalContributionsNio: nio('0'),
         combinedTotalNio: nio('0'),
         transactionCount: 0,
@@ -92,31 +87,23 @@ describe('SVG Charts', () => {
     expect(svg).not.toMatch(/NaN|Infinity/);
   });
 
-  it('renders monthly income column chart in variable and combined modes', () => {
+  it('renders single-series monthly income column chart', () => {
     const series: readonly MonthlyIncomeComparisonPoint[] = [
       {
         monthKey: mk('2026-11'),
         shortLabel: 'Nov',
         fullLabel: 'Noviembre 2026',
-        variableTotalNio: nio('2500'),
-        fixedTotalNio: nio('18000'),
-        combinedTotalNio: nio('20500'),
+        totalNio: nio('20500'),
         transactionCount: 2,
       },
     ];
 
-    const variableSvg = buildIncomeColumnChartSvg(series, mk('2026-11'), 'variable', CurrencyCode.NIO, BCN_RATE);
-    expect(variableSvg).toContain('data-action="select-analytics-month"');
-    expect(variableSvg).toContain('var(--chart-inc-selected)');
-    expect(variableSvg).not.toContain('var(--chart-inc-fixed-selected)');
-    expect(variableSvg).toContain('2.5k');
-    expect(variableSvg).toContain('Nov');
-
-    const combinedSvg = buildIncomeColumnChartSvg(series, mk('2026-11'), 'combined', CurrencyCode.NIO, BCN_RATE);
-    expect(combinedSvg).toContain('var(--chart-inc-fixed-selected)');
-    expect(combinedSvg).toContain('var(--chart-inc-selected)');
-    expect(combinedSvg).toContain('20.5k');
-    expect(combinedSvg).not.toMatch(/NaN|Infinity/);
+    const svg = buildIncomeColumnChartSvg(series, mk('2026-11'), CurrencyCode.NIO, BCN_RATE);
+    expect(svg).toContain('data-action="select-analytics-month"');
+    expect(svg).toContain('var(--chart-inc-selected)');
+    expect(svg).toContain('20.5k');
+    expect(svg).toContain('Nov');
+    expect(svg).not.toMatch(/NaN|Infinity/);
   });
 
   it('renders expense category donut chart, handles empty/zero totals, and compacts large amounts', () => {
