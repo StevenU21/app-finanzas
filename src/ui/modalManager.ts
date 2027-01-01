@@ -7,6 +7,7 @@ const ALL_MODALS: readonly ModalId[] = [
   ModalId.ADD_EXPENSE,
   ModalId.ADD_DAILY_EXPENSE,
   ModalId.ADD_GOAL,
+  ModalId.CONTRIBUTE_GOAL,
   ModalId.EXCHANGE_RATE,
   ModalId.RESET,
 ];

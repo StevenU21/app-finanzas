@@ -235,15 +235,13 @@ export function renderIncomeCategoryPickerGridHtml(
     return `
       <button type="button" data-action="${actionName}" data-category="${cat.code}"
         title="${escapeHtml(cat.label)}" aria-label="${escapeHtml(cat.label)}" aria-pressed="${isSelected}"
-        class="flex flex-col items-center justify-center gap-1 p-2 rounded-xl border min-h-[64px] transition-all cursor-pointer ${
+        class="min-h-9 px-2.5 py-1.5 rounded-lg border inline-flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
           isSelected
-            ? 'border-emerald-500 bg-emerald-50/90 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200 ring-1 ring-emerald-500/30'
-            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700'
+            ? 'border-emerald-600 bg-emerald-600 text-white shadow-2xs'
+            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-800'
         }">
-        <span class="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${style.badgeClass}">
-          <i data-lucide="${style.icon}" class="w-4 h-4"></i>
-        </span>
-        <span class="text-xs font-semibold leading-tight text-center truncate w-full">${escapeHtml(style.shortLabel)}</span>
+        <i data-lucide="${style.icon}" class="w-3.5 h-3.5 shrink-0"></i>
+        <span>${escapeHtml(style.shortLabel)}</span>
       </button>
     `;
   }).join('');

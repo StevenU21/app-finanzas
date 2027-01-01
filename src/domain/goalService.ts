@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import { MONTH_NAMES_SHORT, toIsoTimestamp } from './dateUtils';
 import type {
+  AddGoalContributionDto,
   BudgetState,
   CreateGoalDto,
   GoalContribution,
@@ -17,6 +18,7 @@ export interface AddContributionResult {
   readonly goalName: string;
   readonly addedNio: NioDecimalString;
   readonly completed: boolean;
+  readonly wasCapped: boolean;
 }
 
 export const GoalService = {
@@ -44,8 +46,8 @@ export const GoalService = {
       return {
         completed: false,
         monthsCeil: Infinity,
-        label: 'Sin ahorro mensual',
-        dateLabel: 'Define cuota',
+        label: 'A tu ritmo',
+        dateLabel: 'Abonos libres',
       };
     }
 
@@ -88,7 +90,24 @@ export const GoalService = {
     const sorted = [...activeGoals].sort((a, b) => {
       const aTime = this.calculateGoalTime(a.targetNio, a.monthlyNio, a.savedNio, now).monthsCeil;
       const bTime = this.calculateGoalTime(b.targetNio, b.monthlyNio, b.savedNio, now).monthsCeil;
-      return aTime - bTime;
+      if (aTime !== bTime) {
+        return aTime - bTime;
+      }
+
+      const aSaved = MoneyService.toNonNegativeDecimal(a.savedNio);
+      const aTarget = MoneyService.toNonNegativeDecimal(a.targetNio);
+      const bSaved = MoneyService.toNonNegativeDecimal(b.savedNio);
+      const bTarget = MoneyService.toNonNegativeDecimal(b.targetNio);
+
+      const aPct = aTarget.greaterThan(0) ? aSaved.div(aTarget) : new Decimal(0);
+      const bPct = bTarget.greaterThan(0) ? bSaved.div(bTarget) : new Decimal(0);
+      if (!aPct.equals(bPct)) {
+        return bPct.comparedTo(aPct);
+      }
+
+      const aRem = Decimal.max(0, aTarget.minus(aSaved));
+      const bRem = Decimal.max(0, bTarget.minus(bSaved));
+      return aRem.comparedTo(bRem);
     });
 
     return sorted[0] ?? null;
@@ -107,10 +126,17 @@ export const GoalService = {
     if (targetDisplay.lessThanOrEqualTo(0)) {
       return fail('El precio total debe ser mayor que cero.');
     }
-    const monthlyDisplay = MoneyService.parseDecimal(dto.monthlyDisplay);
-    if (monthlyDisplay.lessThanOrEqualTo(0)) {
-      return fail('La cuota mensual debe ser mayor que cero.');
+
+    const monthlyRaw = dto.monthlyDisplay.trim();
+    let monthlyDisplay = new Decimal(0);
+    if (monthlyRaw !== '') {
+      const parsedMonthly = MoneyService.tryParseNonNegative(monthlyRaw);
+      if (!parsedMonthly) {
+        return fail('La referencia mensual debe ser un número mayor o igual a cero.');
+      }
+      monthlyDisplay = parsedMonthly;
     }
+
     const savedDisplay = MoneyService.toNonNegativeDecimal(dto.savedDisplay);
 
     const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
@@ -132,7 +158,7 @@ export const GoalService = {
       contributions: [],
       originalCurrency: state.displayCurrency,
       originalTarget: formatOriginDecimal(targetDisplay),
-      originalMonthly: formatOriginDecimal(monthlyDisplay),
+      ...(monthlyDisplay.greaterThan(0) ? { originalMonthly: formatOriginDecimal(monthlyDisplay) } : {}),
       recordedExchangeRate: state.exchangeRateNioPerUsd,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -177,45 +203,62 @@ export const GoalService = {
     });
   },
 
-  addMonthSavingToGoal(
+  addContributionToGoal(
     state: BudgetState,
-    id: string,
+    dto: AddGoalContributionDto,
     nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<AddContributionResult> {
-    const targetGoal = state.goals.find((g) => g.id === id);
+    const targetGoal = state.goals.find((g) => g.id === dto.goalId);
     if (!targetGoal) {
       return fail('No se encontró la meta seleccionada.');
     }
 
     const saved = MoneyService.toNonNegativeDecimal(targetGoal.savedNio);
     const target = MoneyService.toNonNegativeDecimal(targetGoal.targetNio);
-    const monthly = MoneyService.toNonNegativeDecimal(targetGoal.monthlyNio);
-
     if (saved.greaterThanOrEqualTo(target)) {
       return fail('Esta meta ya fue completada.');
     }
-    if (monthly.lessThanOrEqualTo(0)) {
-      return fail('Define una cuota mensual mayor a 0 para abonar.');
+
+    const parsedDisplayAmount = MoneyService.tryParseNonNegative(dto.amountDisplay);
+    if (!parsedDisplayAmount || parsedDisplayAmount.lessThanOrEqualTo(0)) {
+      return fail('Ingresa un monto mayor que cero para abonar.');
+    }
+
+    const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+    const requestedNioDec = MoneyService.parseDecimal(
+      MoneyService.toBaseNio(parsedDisplayAmount, state.displayCurrency, rate),
+    );
+    if (requestedNioDec.lessThanOrEqualTo(0)) {
+      return fail('Ingresa un monto mayor que cero para abonar.');
     }
 
     const remaining = target.minus(saved);
-    const added = Decimal.min(remaining, monthly);
+    const wasCapped = requestedNioDec.greaterThan(remaining);
+    const added = Decimal.min(remaining, requestedNioDec);
     const nextSaved = saved.plus(added);
     const completed = nextSaved.greaterThanOrEqualTo(target);
 
     const addedNio = MoneyService.toBaseNioString(added);
     const nextSavedNio = MoneyService.toBaseNioString(nextSaved);
+    const appliedDisplayAmount = wasCapped
+      ? MoneyService.fromBaseNio(addedNio, state.displayCurrency, rate)
+      : parsedDisplayAmount;
+    const trimmedNote = dto.note?.trim() ?? '';
 
     const contribution: GoalContribution = {
       id: createDomainId('contrib'),
       amountNio: addedNio,
-      createdAt: nowIso,
+      ...(trimmedNote ? { note: trimmedNote } : {}),
+      originalCurrency: state.displayCurrency,
+      originalAmount: formatOriginDecimal(appliedDisplayAmount),
+      recordedExchangeRate: state.exchangeRateNioPerUsd,
+      createdAt: dto.occurredAtIso,
     };
 
     const nextState: BudgetState = {
       ...state,
       goals: state.goals.map((g) =>
-        g.id === id
+        g.id === dto.goalId
           ? {
               ...g,
               savedNio: nextSavedNio,
@@ -232,6 +275,7 @@ export const GoalService = {
       goalName: targetGoal.name,
       addedNio,
       completed,
+      wasCapped,
     });
   },
 

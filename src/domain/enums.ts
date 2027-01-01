@@ -61,6 +61,7 @@ export enum ModalId {
   ADD_EXPENSE = 'modal-add-expense',
   ADD_DAILY_EXPENSE = 'modal-add-daily-expense',
   ADD_GOAL = 'modal-add-goal',
+  CONTRIBUTE_GOAL = 'modal-contribute-goal',
   EXCHANGE_RATE = 'modal-exchange-rate',
   RESET = 'reset-modal',
 }

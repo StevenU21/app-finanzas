@@ -11,7 +11,7 @@ import {
   renderExpenseCategoryPickerGridHtml,
   renderFixedExpensesListHtml,
 } from './expensesView';
-import { renderGoalsListHtml } from './goalsView';
+import { renderContributePresetsHtml, renderGoalsListHtml } from './goalsView';
 import { renderHomeNextGoalHtml, renderHomeRecentActivityHtml } from './homeView';
 import {
   renderFixedIncomesListHtml,
@@ -52,21 +52,31 @@ describe('Pure View Renderers', () => {
         id: 'goal-1',
         name: '<img src=x onerror=alert(1)>',
         isDone: false,
-        canContribute: false,
         progressPct: 25,
         savedDisplay: 'C$ 250',
         targetDisplay: 'C$ 1,000',
         remainingDisplay: 'C$ 750',
         monthlyInputVal: '',
+        hasMonthlyPlan: false,
         symbol: 'C$',
-        timeLabel: 'Sin ahorro mensual',
-        dateLabel: 'Define cuota',
+        timeLabel: 'A tu ritmo',
+        dateLabel: 'Abonos libres',
       },
     ]);
     expect(goalsHtml).not.toContain('<img ');
     expect(goalsHtml).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(goalsHtml).toContain('id="btn-goal-abonar-goal-1"');
-    expect(goalsHtml).toContain('disabled');
+    expect(goalsHtml).toContain('data-action="open-contribute-goal"');
+    expect(goalsHtml).not.toContain('disabled');
+    expect(goalsHtml).toContain('Definir meta mensual');
+
+    const presetsHtml = renderContributePresetsHtml([
+      { label: 'Sugerido: C$ 500', amountInputVal: '500' },
+      { label: 'Completar: C$ 750', amountInputVal: '750' },
+    ]);
+    expect(presetsHtml).toContain('data-action="fill-contribute-preset"');
+    expect(presetsHtml).toContain('data-amount="500"');
+    expect(presetsHtml).toContain('Completar: C$ 750');
   });
 
   it('renders future-month daily average placeholder and MTD cutoff label', () => {
@@ -241,13 +251,13 @@ describe('Pure View Renderers', () => {
         id: 'g1',
         name: 'Laptop',
         isDone: false,
-        canContribute: true,
         progressPct: 10,
         savedDisplay: 'C$ 3,000',
         targetDisplay: 'C$ 30,000',
         remainingDisplay: 'C$ 27,000',
         monthlyInputVal: '3000',
         monthlyDisplay: 'C$ 3,000',
+        hasMonthlyPlan: true,
         isEditingMonthly: false,
         symbol: 'C$',
         timeLabel: '9 meses',
@@ -255,6 +265,7 @@ describe('Pure View Renderers', () => {
       },
     ]);
     expect(goalRead).toContain('data-action="start-edit-goal-monthly"');
+    expect(goalRead).toContain('Ref.: C$ 3,000/mes');
     expect(goalRead).not.toContain('<input');
   });
 });

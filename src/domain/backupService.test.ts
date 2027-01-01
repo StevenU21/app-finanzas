@@ -67,7 +67,13 @@ describe('BackupService', () => {
       ),
     );
     const goalId = state.goals[0]?.id ?? '';
-    state = unwrap(GoalService.addMonthSavingToGoal(state, goalId, nowIso)).state;
+    state = unwrap(
+      GoalService.addContributionToGoal(
+        state,
+        { goalId, amountDisplay: '3000', note: 'Bono quincenal', occurredAtIso: nowIso },
+        nowIso,
+      ),
+    ).state;
     state = PreferencesService.setCurrency(state, CurrencyCode.USD);
     state = PreferencesService.setTheme(state, ThemeMode.DARK);
 
@@ -85,6 +91,8 @@ describe('BackupService', () => {
     expect(parsed.state.variableIncomes[0]?.amountNio).toBe('1500.5000');
     expect(parsed.state.dailyExpenses[0]?.amountNio).toBe('1234.5600');
     expect(parsed.state.goals[0]?.contributions).toHaveLength(1);
+    expect(parsed.state.goals[0]?.contributions[0]?.note).toBe('Bono quincenal');
+    expect(parsed.state.goals[0]?.contributions[0]?.originalAmount).toBe('3000');
     expect(parsed.preview.exportedAt).toBe(nowIso);
     expect(parsed.preview.counts).toEqual({
       fixedIncomes: 1,

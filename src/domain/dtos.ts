@@ -79,6 +79,10 @@ export interface DailyExpenseItem {
 export interface GoalContribution {
   readonly id: string;
   readonly amountNio: NioDecimalString;
+  readonly note?: string;
+  readonly originalCurrency?: CurrencyCode;
+  readonly originalAmount?: string;
+  readonly recordedExchangeRate?: string;
   readonly createdAt: IsoTimestampString;
 }
 
@@ -141,6 +145,13 @@ export interface CreateGoalDto {
   readonly targetDisplay: string;
   readonly monthlyDisplay: string;
   readonly savedDisplay: string;
+}
+
+export interface AddGoalContributionDto {
+  readonly goalId: string;
+  readonly amountDisplay: string;
+  readonly note?: string;
+  readonly occurredAtIso: IsoTimestampString;
 }
 
 export interface GoalTimeline {

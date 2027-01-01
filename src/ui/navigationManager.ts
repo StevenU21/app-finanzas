@@ -13,10 +13,10 @@ export const TAB_ORDER: readonly TabId[] = [
 
 const TAB_TITLES: Record<TabId, string> = {
   [TabId.RESUMEN]: 'FinanzaMeta',
-  [TabId.INGRESOS]: 'Mis Ingresos',
-  [TabId.GASTOS]: 'Mis Gastos',
-  [TabId.ANALISIS]: 'Análisis Financiero',
-  [TabId.METAS]: 'Metas de Ahorro',
+  [TabId.INGRESOS]: 'Ingresos',
+  [TabId.GASTOS]: 'Gastos',
+  [TabId.ANALISIS]: 'Análisis',
+  [TabId.METAS]: 'Metas',
   [TabId.CONFIGURACION]: 'Configuración',
 };
 
@@ -77,22 +77,6 @@ export class NavigationManager {
       isSecondaryView,
       'aria-current',
     );
-
-    const fab = document.getElementById('btn-mobile-fab');
-    if (fab) {
-      if (isSecondaryView) {
-        fab.classList.add('hidden');
-      } else {
-        const isIncomeTab = tabName === TabId.INGRESOS;
-        fab.classList.remove('hidden');
-        fab.dataset.fabMode = isIncomeTab ? 'income' : 'expense';
-        fab.setAttribute('aria-label', isIncomeTab ? 'Registrar ingreso rápido' : 'Registrar gasto rápido');
-        const fabLabel = document.getElementById('mobile-fab-label');
-        if (fabLabel) {
-          fabLabel.textContent = isIncomeTab ? 'Ingreso' : 'Gasto';
-        }
-      }
-    }
 
     TAB_ORDER.forEach((tab) => {
       const section = byId(`view-${tab}`);

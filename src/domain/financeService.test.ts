@@ -142,7 +142,13 @@ describe('Split Domain Services', () => {
     expect(beforeAbono.isExceeded).toBe(false);
 
     const goalId = state.goals[0]?.id ?? '';
-    const abono = unwrap(GoalService.addMonthSavingToGoal(state, goalId, nowIso));
+    const abono = unwrap(
+      GoalService.addContributionToGoal(
+        state,
+        { goalId, amountDisplay: '500', occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
     const afterAbono = BudgetSummaryService.calculateSummary(abono.state, refNow);
     expect(afterAbono.totalGoalContributionsNio).toBe('500.0000');
     expect(afterAbono.totalOutflowNio).toBe('1200.0000');
@@ -150,32 +156,74 @@ describe('Split Domain Services', () => {
     expect(afterAbono.isExceeded).toBe(true);
   });
 
-  it('caps saved amount at target and records ISO timestamped contributions', () => {
+  it('caps saved amount at target and records flexible contributions with note, currency, and custom date', () => {
     const nowIso = iso('2026-05-01T12:00:00.000Z');
     let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
     state = unwrap(
       GoalService.addGoal(
         state,
-        { name: 'Audífonos', targetDisplay: '1000', monthlyDisplay: '600', savedDisplay: '500' },
+        { name: 'Audífonos', targetDisplay: '1000', monthlyDisplay: '', savedDisplay: '200' },
         nowIso,
       ),
     );
 
-    const goalId = state.goals[0]?.id ?? '';
-    const contribIso = iso('2026-05-15T09:30:00.000Z');
-    const result = unwrap(GoalService.addMonthSavingToGoal(state, goalId, contribIso));
+    const flexGoal = state.goals[0]!;
+    expect(flexGoal.monthlyNio).toBe('0.0000');
+    expect(flexGoal.originalMonthly).toBeUndefined();
+    const flexTimeline = GoalService.calculateGoalTime(flexGoal.targetNio, flexGoal.monthlyNio, flexGoal.savedNio);
+    expect(flexTimeline.label).toBe('A tu ritmo');
+    expect(flexTimeline.dateLabel).toBe('Abonos libres');
+
+    const firstIso = iso('2026-05-10T09:30:00.000Z');
+    const first = unwrap(
+      GoalService.addContributionToGoal(
+        state,
+        { goalId: flexGoal.id, amountDisplay: '300', note: '  Ahorro extra  ', occurredAtIso: firstIso },
+        nowIso,
+      ),
+    );
+    expect(first.completed).toBe(false);
+    expect(first.wasCapped).toBe(false);
+    expect(first.addedNio).toBe('300.0000');
+    expect(first.state.goals[0]?.contributions[0]?.note).toBe('Ahorro extra');
+    expect(first.state.goals[0]?.contributions[0]?.originalCurrency).toBe(CurrencyCode.NIO);
+    expect(first.state.goals[0]?.contributions[0]?.originalAmount).toBe('300');
+    expect(first.state.goals[0]?.contributions[0]?.createdAt).toBe(firstIso);
+
+    const secondIso = iso('2026-05-15T14:00:00.000Z');
+    const result = unwrap(
+      GoalService.addContributionToGoal(
+        first.state,
+        { goalId: flexGoal.id, amountDisplay: '900', occurredAtIso: secondIso },
+        secondIso,
+      ),
+    );
     expect(result.completed).toBe(true);
+    expect(result.wasCapped).toBe(true);
     expect(result.addedNio).toBe('500.0000');
 
     const updatedGoal = result.state.goals[0];
     expect(updatedGoal?.savedNio).toBe('1000.0000');
-    expect(updatedGoal?.contributions).toHaveLength(1);
-    expect(updatedGoal?.contributions[0]?.createdAt).toBe(contribIso);
-    expect(updatedGoal?.contributions[0]?.amountNio).toBe('500.0000');
+    expect(updatedGoal?.contributions).toHaveLength(2);
+    expect(updatedGoal?.contributions[1]?.createdAt).toBe(secondIso);
+    expect(updatedGoal?.contributions[1]?.amountNio).toBe('500.0000');
+    expect(updatedGoal?.contributions[1]?.originalAmount).toBe('500');
 
-    // Second contribution on completed goal returns explicit DomainResult failure
-    const failedAgain = GoalService.addMonthSavingToGoal(result.state, goalId, contribIso);
-    expect(failedAgain.ok).toBe(false);
+    // Invalid amount and second contribution on completed goal return explicit DomainResult failures
+    expect(
+      GoalService.addContributionToGoal(
+        state,
+        { goalId: flexGoal.id, amountDisplay: '0', occurredAtIso: firstIso },
+        firstIso,
+      ).ok,
+    ).toBe(false);
+    expect(
+      GoalService.addContributionToGoal(
+        result.state,
+        { goalId: flexGoal.id, amountDisplay: '50', occurredAtIso: secondIso },
+        secondIso,
+      ).ok,
+    ).toBe(false);
   });
 
   it('adds fixed and variable incomes plus daily expenses with USD conversion and month filtering', () => {
@@ -295,7 +343,7 @@ describe('Split Domain Services', () => {
     expect(IncomeService.addVariableIncome(state, { detail: 'Bono', amountDisplay: '0', category: IncomeCategory.OTROS, occurredAtIso: novIso }, novIso).ok).toBe(false);
     expect(ExpenseService.addExpense(state, { name: '', amountDisplay: '10' }, novIso).ok).toBe(false);
     expect(ExpenseService.addDailyExpense(state, { detail: 'Pan', amountDisplay: '-5', category: ExpenseCategory.ALIMENTACION, occurredAtIso: novIso }, novIso).ok).toBe(false);
-    expect(GoalService.addGoal(state, { name: 'Moto', targetDisplay: '100', monthlyDisplay: '0', savedDisplay: '0' }, novIso).ok).toBe(false);
+    expect(GoalService.addGoal(state, { name: 'Moto', targetDisplay: '100', monthlyDisplay: '-10', savedDisplay: '0' }, novIso).ok).toBe(false);
 
     state = unwrap(
       IncomeService.addFixedIncome(

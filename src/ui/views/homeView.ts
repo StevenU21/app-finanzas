@@ -79,6 +79,18 @@ export function renderHomeRecentActivityHtml(
         })
         .join('')}
     </div>
+    <div class="lg:hidden grid grid-cols-2 gap-2 pt-3 mt-1 border-t border-slate-100 dark:border-slate-800">
+      <button type="button" data-action="open-modal" data-modal="modal-add-daily-expense"
+        class="inline-flex items-center justify-center gap-1.5 min-h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer">
+        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        <span>Gasto</span>
+      </button>
+      <button type="button" data-action="open-modal" data-modal="modal-add-variable-income"
+        class="inline-flex items-center justify-center gap-1.5 min-h-10 px-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 text-xs font-bold transition-colors cursor-pointer">
+        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        <span>Ingreso</span>
+      </button>
+    </div>
   `;
 }
 

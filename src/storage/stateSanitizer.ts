@@ -230,11 +230,16 @@ export function sanitizeGoals(rawGoals: unknown, nowIso: IsoTimestampString): Go
       const contributions: GoalContribution[] = Array.isArray(g.contributions)
         ? g.contributions
             .filter((c): c is GoalContribution => Boolean(c && typeof c === 'object'))
-            .map((c, cIdx) => ({
-              id: typeof c.id === 'string' && c.id ? c.id : `contrib-${idx}-${cIdx}`,
-              amountNio: MoneyService.toNonNegativeNioString(c.amountNio),
-              createdAt: sanitizeIso(c.createdAt, nowIso),
-            }))
+            .map((c, cIdx) => {
+              const trimmedNote = typeof c.note === 'string' ? c.note.trim() : '';
+              return {
+                id: typeof c.id === 'string' && c.id ? c.id : `contrib-${idx}-${cIdx}`,
+                amountNio: MoneyService.toNonNegativeNioString(c.amountNio),
+                ...(trimmedNote ? { note: trimmedNote } : {}),
+                ...sanitizeOriginAmountMeta(c as unknown as Record<string, unknown>),
+                createdAt: sanitizeIso(c.createdAt, nowIso),
+              };
+            })
         : [];
 
       return {

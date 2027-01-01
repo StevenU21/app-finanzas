@@ -1,5 +1,10 @@
 import Decimal from 'decimal.js';
 import { BudgetSummaryService } from '../../domain/budgetSummaryService';
+import {
+  formatQuickDateChipLabel,
+  fromDateTimeLocalInputValue,
+  toDateTimeLocalInputValue,
+} from '../../domain/dateUtils';
 import type { BudgetSummary } from '../../domain/dtos';
 import { ModalId, TabId } from '../../domain/enums';
 import { GoalService } from '../../domain/goalService';
@@ -8,21 +13,39 @@ import { byId, escapeHtml } from '../dom';
 import { renderIcons } from '../icons';
 import type { AppView, AppViewContext } from '../types';
 
+export interface ContributePresetVm {
+  readonly label: string;
+  readonly amountInputVal: string;
+}
+
 export interface GoalCardVm {
   readonly id: string;
   readonly name: string;
   readonly isDone: boolean;
-  readonly canContribute: boolean;
   readonly progressPct: number;
   readonly savedDisplay: string;
   readonly targetDisplay: string;
   readonly remainingDisplay: string;
   readonly monthlyInputVal: string;
   readonly monthlyDisplay?: string;
+  readonly hasMonthlyPlan?: boolean;
   readonly isEditingMonthly?: boolean;
   readonly symbol: string;
   readonly timeLabel: string;
   readonly dateLabel: string;
+}
+
+export function renderContributePresetsHtml(presets: readonly ContributePresetVm[]): string {
+  return presets
+    .map(
+      (preset) => `
+        <button type="button" data-action="fill-contribute-preset" data-amount="${escapeHtml(preset.amountInputVal)}"
+          class="min-h-8 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:border-emerald-400 dark:hover:border-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-xs font-semibold text-slate-700 dark:text-slate-200 tabular-nums transition-colors cursor-pointer">
+          ${escapeHtml(preset.label)}
+        </button>
+      `,
+    )
+    .join('');
 }
 
 export function renderGoalsListHtml(rows: readonly GoalCardVm[]): string {
@@ -31,7 +54,7 @@ export function renderGoalsListHtml(rows: readonly GoalCardVm[]): string {
       <div class="lg:col-span-2 bg-white dark:bg-slate-900 p-8 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 text-center text-slate-400">
         <i data-lucide="target" class="w-8 h-8 mx-auto mb-2 opacity-40"></i>
         <p class="text-sm font-semibold text-slate-600 dark:text-slate-300">No tienes metas aún</p>
-        <p class="text-xs mt-1">Toca "+ Nueva Meta" para calcular en cuánto tiempo comprarás lo que deseas.</p>
+        <p class="text-xs mt-1">Toca "+ Nueva Meta" para empezar a ahorrar a tu ritmo.</p>
       </div>
     `;
   }
@@ -39,6 +62,7 @@ export function renderGoalsListHtml(rows: readonly GoalCardVm[]): string {
   return rows
     .map((goal) => {
       const monthlyLabel = goal.monthlyDisplay ?? `${goal.symbol} ${goal.monthlyInputVal || '0'}`;
+      const hasPlan = goal.hasMonthlyPlan ?? MoneyService.parseDecimal(goal.monthlyInputVal).greaterThan(0);
       return `
         <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border ${goal.isDone ? 'border-emerald-300 dark:border-emerald-800/70' : 'border-slate-200/80 dark:border-slate-800'} shadow-xs space-y-3">
           <div class="flex items-start justify-between gap-2">
@@ -85,11 +109,11 @@ export function renderGoalsListHtml(rows: readonly GoalCardVm[]): string {
                           <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-xs font-bold text-slate-400">${goal.symbol}</span>
                           <input type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(goal.monthlyInputVal)}"
                             data-action="update-goal-monthly" data-id="${escapeHtml(goal.id)}"
-                            aria-label="Editar cuota mensual de ${escapeHtml(goal.name)}"
+                            aria-label="Editar referencia mensual de ${escapeHtml(goal.name)}"
                             class="w-full h-11 pl-7 pr-2 bg-white dark:bg-slate-800 border-2 border-emerald-500 rounded-xl text-base sm:text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums outline-none">
                         </div>
                         <button type="button" data-action="finish-edit-goal-monthly" data-id="${escapeHtml(goal.id)}"
-                          aria-label="Guardar cuota"
+                          aria-label="Guardar referencia mensual"
                           class="w-11 h-11 flex items-center justify-center bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-colors cursor-pointer">
                           <i data-lucide="check-circle-2" class="w-4 h-4"></i>
                         </button>
@@ -97,9 +121,9 @@ export function renderGoalsListHtml(rows: readonly GoalCardVm[]): string {
                     `
                     : `
                       <button type="button" data-action="start-edit-goal-monthly" data-id="${escapeHtml(goal.id)}"
-                        aria-label="Editar cuota mensual de ${escapeHtml(goal.name)}"
-                        class="min-h-10 px-2.5 -ml-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums inline-flex items-center gap-1.5 transition-colors cursor-pointer">
-                        <span>Cuota: ${escapeHtml(monthlyLabel)}/mes</span>
+                        aria-label="Editar referencia mensual de ${escapeHtml(goal.name)}"
+                        class="min-h-9 px-2.5 -ml-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+                        <span>${hasPlan ? `Ref.: ${escapeHtml(monthlyLabel)}/mes` : 'Definir meta mensual'}</span>
                       </button>
                     `
               }
@@ -107,10 +131,9 @@ export function renderGoalsListHtml(rows: readonly GoalCardVm[]): string {
 
             ${
               !goal.isDone
-                ? `<button type="button" id="btn-goal-abonar-${escapeHtml(goal.id)}" data-action="add-goal-month" data-id="${escapeHtml(goal.id)}"
-                    ${goal.canContribute ? '' : 'disabled'}
-                    title="${goal.canContribute ? 'Abonar cuota mensual' : 'Define una cuota mensual mayor a 0'}"
-                    class="min-h-11 px-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl shadow-xs shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer">
+                ? `<button type="button" id="btn-goal-abonar-${escapeHtml(goal.id)}" data-action="open-contribute-goal" data-id="${escapeHtml(goal.id)}"
+                    title="Registrar abono"
+                    class="min-h-11 px-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer">
                     <i data-lucide="plus" class="w-4 h-4"></i>
                     <span>Abonar</span>
                   </button>`
@@ -123,6 +146,20 @@ export function renderGoalsListHtml(rows: readonly GoalCardVm[]): string {
     .join('');
 }
 
+function formatPlannedSummaryText(summary: BudgetSummary, ctx: AppViewContext): string {
+  const plannedDec = MoneyService.parseDecimal(summary.plannedGoalsMonthlyNio);
+  if (plannedDec.greaterThan(0)) {
+    const state = ctx.getState();
+    const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+    return `Ref. mensual: ${MoneyService.formatDisplay(
+      summary.plannedGoalsMonthlyNio,
+      state.displayCurrency,
+      rate,
+    )} · Solo se descuenta al abonar`;
+  }
+  return 'Abonos libres · Solo se descuenta al abonar';
+}
+
 export class GoalsView implements AppView {
   readonly tabId = TabId.METAS;
   private editingGoalId: string | null = null;
@@ -132,6 +169,20 @@ export class GoalsView implements AppView {
       byId<HTMLInputElement>(fieldId).addEventListener('input', () => {
         this.updateModalPreview(ctx);
       });
+    });
+
+    const contributeDateInput = byId<HTMLInputElement>('contribute-goal-occurred-at');
+    const syncContributeDateLabel = () => {
+      const chipLabel = document.getElementById('contribute-goal-date-chip-label');
+      if (chipLabel) {
+        chipLabel.textContent = formatQuickDateChipLabel(contributeDateInput.value);
+      }
+    };
+    contributeDateInput.addEventListener('input', syncContributeDateLabel);
+    contributeDateInput.addEventListener('change', syncContributeDateLabel);
+
+    byId<HTMLInputElement>('contribute-goal-amount').addEventListener('input', () => {
+      this.updateContributePreview(ctx);
     });
 
     byId<HTMLFormElement>('goal-form').addEventListener('submit', (event) => {
@@ -168,6 +219,53 @@ export class GoalsView implements AppView {
       ctx.renderActiveView();
       ctx.showToast(`Meta "${createdName}" creada`);
     });
+
+    byId<HTMLFormElement>('contribute-goal-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const goalId = byId<HTMLInputElement>('contribute-goal-id').value;
+      const amountInput = byId<HTMLInputElement>('contribute-goal-amount');
+      const noteInput = byId<HTMLInputElement>('contribute-goal-note');
+      const occurredAtInput = byId<HTMLInputElement>('contribute-goal-occurred-at');
+
+      const previousState = ctx.getState();
+      const result = GoalService.addContributionToGoal(previousState, {
+        goalId,
+        amountDisplay: amountInput.value,
+        note: noteInput.value,
+        occurredAtIso: fromDateTimeLocalInputValue(occurredAtInput.value),
+      });
+
+      if (!result.ok) {
+        ctx.showToast(result.error, true);
+        return;
+      }
+
+      const contribution = result.value;
+      ctx.closeModal(ModalId.CONTRIBUTE_GOAL);
+      ctx.commitState(contribution.state);
+      ctx.markViewsDirty();
+      ctx.refreshShell();
+      ctx.renderActiveView();
+
+      const rate = MoneyService.parseDecimal(contribution.state.exchangeRateNioPerUsd);
+      const formattedAdded = MoneyService.formatDisplay(
+        contribution.addedNio,
+        contribution.state.displayCurrency,
+        rate,
+      );
+      const message = contribution.completed
+        ? contribution.wasCapped
+          ? `¡Meta "${contribution.goalName}" completada! (ajustado a ${formattedAdded})`
+          : `¡Meta "${contribution.goalName}" completada!`
+        : `+${formattedAdded} abonados a "${contribution.goalName}"`;
+
+      ctx.showUndoToast(message, () => {
+        ctx.commitState(previousState);
+        ctx.markViewsDirty();
+        ctx.refreshShell();
+        ctx.renderActiveView();
+      });
+    });
   }
 
   render(ctx: AppViewContext, summary: BudgetSummary): void {
@@ -180,11 +278,7 @@ export class GoalsView implements AppView {
       state.displayCurrency,
       rate,
     );
-    byId('tab-goals-planned').textContent = `Cuota planeada: ${MoneyService.formatDisplay(
-      summary.plannedGoalsMonthlyNio,
-      state.displayCurrency,
-      rate,
-    )} · Solo se descuenta al abonar`;
+    byId('tab-goals-planned').textContent = formatPlannedSummaryText(summary, ctx);
 
     const rows: GoalCardVm[] = state.goals.map((goal) => {
       const savedDec = MoneyService.parseDecimal(goal.savedNio);
@@ -194,17 +288,18 @@ export class GoalsView implements AppView {
         : 0;
       const calc = GoalService.calculateGoalTime(goal.targetNio, goal.monthlyNio, goal.savedNio);
       const remainingNio = Decimal.max(0, targetDec.minus(savedDec));
+      const hasMonthlyPlan = MoneyService.parseDecimal(goal.monthlyNio).greaterThan(0);
       return {
         id: goal.id,
         name: goal.name,
         isDone: calc.completed,
-        canContribute: MoneyService.parseDecimal(goal.monthlyNio).greaterThan(0),
         progressPct,
         savedDisplay: MoneyService.formatDisplay(goal.savedNio, state.displayCurrency, rate),
         targetDisplay: MoneyService.formatDisplay(goal.targetNio, state.displayCurrency, rate),
         remainingDisplay: MoneyService.formatDisplay(remainingNio, state.displayCurrency, rate),
         monthlyInputVal: MoneyService.formatInputValue(goal.monthlyNio, state.displayCurrency, rate),
         monthlyDisplay: MoneyService.formatDisplay(goal.monthlyNio, state.displayCurrency, rate),
+        hasMonthlyPlan,
         isEditingMonthly: this.editingGoalId === goal.id,
         symbol,
         timeLabel: calc.label,
@@ -240,33 +335,78 @@ export class GoalsView implements AppView {
         renderIcons();
         return true;
       }
-      case 'add-goal-month': {
+      case 'open-contribute-goal': {
         const id = el.dataset.id;
         if (!id) {
           return true;
         }
-        const result = GoalService.addMonthSavingToGoal(ctx.getState(), id);
-        if (!result.ok) {
-          ctx.showToast(result.error, true);
+        const state = ctx.getState();
+        const goal = state.goals.find((g) => g.id === id);
+        if (!goal) {
+          ctx.showToast('No se encontró la meta seleccionada.', true);
           return true;
         }
-        const contribution = result.value;
-        ctx.commitState(contribution.state);
-        ctx.markViewsDirty();
-        ctx.refreshShell();
-        ctx.renderActiveView();
+        const savedDec = MoneyService.toNonNegativeDecimal(goal.savedNio);
+        const targetDec = MoneyService.toNonNegativeDecimal(goal.targetNio);
+        const remainingDec = Decimal.max(0, targetDec.minus(savedDec));
+        if (remainingDec.isZero()) {
+          ctx.showToast('Esta meta ya fue completada.', true);
+          return true;
+        }
 
-        const rate = MoneyService.parseDecimal(contribution.state.exchangeRateNioPerUsd);
-        const formattedAdded = MoneyService.formatDisplay(
-          contribution.addedNio,
-          contribution.state.displayCurrency,
+        const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+        byId<HTMLInputElement>('contribute-goal-id').value = goal.id;
+        byId('contribute-goal-title').textContent = `Abonar · ${goal.name}`;
+        byId('contribute-goal-subtitle').textContent = `Ahorrado ${MoneyService.formatDisplay(
+          goal.savedNio,
+          state.displayCurrency,
           rate,
-        );
-        ctx.showToast(
-          contribution.completed
-            ? `¡Meta "${contribution.goalName}" completada!`
-            : `+${formattedAdded} abonados al mes`,
-        );
+        )} / ${MoneyService.formatDisplay(goal.targetNio, state.displayCurrency, rate)}`;
+        byId('contribute-goal-remaining').textContent = `Faltan ${MoneyService.formatDisplay(
+          remainingDec,
+          state.displayCurrency,
+          rate,
+        )}`;
+
+        const presets: ContributePresetVm[] = [];
+        const monthlyDec = MoneyService.toNonNegativeDecimal(goal.monthlyNio);
+        if (monthlyDec.greaterThan(0) && monthlyDec.lessThan(remainingDec)) {
+          presets.push({
+            label: `Sugerido: ${MoneyService.formatDisplay(goal.monthlyNio, state.displayCurrency, rate)}`,
+            amountInputVal: MoneyService.formatInputValue(goal.monthlyNio, state.displayCurrency, rate),
+          });
+        }
+        presets.push({
+          label: `Completar: ${MoneyService.formatDisplay(remainingDec, state.displayCurrency, rate)}`,
+          amountInputVal: MoneyService.formatInputValue(remainingDec, state.displayCurrency, rate),
+        });
+        byId('contribute-goal-presets').innerHTML = renderContributePresetsHtml(presets);
+
+        const amountInput = byId<HTMLInputElement>('contribute-goal-amount');
+        const noteInput = byId<HTMLInputElement>('contribute-goal-note');
+        const occurredAtInput = byId<HTMLInputElement>('contribute-goal-occurred-at');
+        amountInput.value = '';
+        noteInput.value = '';
+        occurredAtInput.value = toDateTimeLocalInputValue(new Date());
+        document.getElementById('contribute-goal-date-field')?.classList.add('hidden');
+        document.getElementById('btn-contribute-goal-date-chip')?.setAttribute('aria-expanded', 'false');
+        const chipLabel = document.getElementById('contribute-goal-date-chip-label');
+        if (chipLabel) {
+          chipLabel.textContent = formatQuickDateChipLabel(occurredAtInput.value);
+        }
+        byId('contribute-goal-preview').classList.add('hidden');
+
+        ctx.openModal(ModalId.CONTRIBUTE_GOAL);
+        return true;
+      }
+      case 'fill-contribute-preset': {
+        const amount = el.dataset.amount ?? '';
+        const amountInput = byId<HTMLInputElement>('contribute-goal-amount');
+        if (amount) {
+          amountInput.value = amount;
+          this.updateContributePreview(ctx);
+          amountInput.focus();
+        }
         return true;
       }
       case 'delete-goal': {
@@ -307,40 +447,27 @@ export class GoalsView implements AppView {
     ctx.markViewsDirty([TabId.RESUMEN]);
     ctx.refreshShell(summary);
 
-    const rate = MoneyService.parseDecimal(nextState.exchangeRateNioPerUsd);
-    byId('tab-goals-planned').textContent = `Cuota planeada: ${MoneyService.formatDisplay(
-      summary.plannedGoalsMonthlyNio,
-      nextState.displayCurrency,
-      rate,
-    )} · Solo se descuenta al abonar`;
+    byId('tab-goals-planned').textContent = formatPlannedSummaryText(summary, ctx);
 
     const updated = nextState.goals.find((g) => g.id === id);
     if (updated) {
       const calc = GoalService.calculateGoalTime(updated.targetNio, updated.monthlyNio, updated.savedNio);
       const timeEl = document.getElementById(`time-label-${id}`);
       const dateEl = document.getElementById(`date-label-${id}`);
-      const abonarBtn = document.getElementById(`btn-goal-abonar-${id}`) as HTMLButtonElement | null;
       if (timeEl) timeEl.textContent = calc.label;
       if (dateEl) dateEl.textContent = calc.dateLabel;
-      if (abonarBtn) {
-        const canContribute = MoneyService.parseDecimal(updated.monthlyNio).greaterThan(0);
-        abonarBtn.disabled = !canContribute;
-        abonarBtn.title = canContribute
-          ? 'Abonar cuota mensual'
-          : 'Define una cuota mensual mayor a 0';
-      }
     }
     return true;
   }
 
-  handleInlineFocusOut(action: string, id: string, _inputEl: HTMLInputElement, ctx: AppViewContext): boolean {
+  handleInlineFocusOut(action: string, id: string, inputEl: HTMLInputElement, ctx: AppViewContext): boolean {
     if (action !== 'update-goal-monthly') {
       return false;
     }
-    if (MoneyService.tryParseNonNegative(_inputEl.value) !== null) {
+    if (MoneyService.tryParseNonNegative(inputEl.value) !== null) {
       ctx.flushPendingSave();
     } else {
-      ctx.showToast('Se mantuvo la cuota anterior (valor vacío o inválido)', true);
+      ctx.showToast('Se mantuvo la referencia anterior (valor vacío o inválido)', true);
     }
     if (this.editingGoalId === id) {
       this.editingGoalId = null;
@@ -352,6 +479,48 @@ export class GoalsView implements AppView {
 
   resetFilters(): void {
     this.editingGoalId = null;
+  }
+
+  private updateContributePreview(ctx: AppViewContext): void {
+    const previewBox = byId('contribute-goal-preview');
+    const previewText = byId('contribute-goal-preview-text');
+    const goalId = byId<HTMLInputElement>('contribute-goal-id').value;
+    const rawAmount = byId<HTMLInputElement>('contribute-goal-amount').value;
+    const state = ctx.getState();
+    const goal = state.goals.find((g) => g.id === goalId);
+
+    const parsedDisplay = MoneyService.tryParseNonNegative(rawAmount);
+    if (!goal || !parsedDisplay || parsedDisplay.lessThanOrEqualTo(0)) {
+      previewBox.classList.add('hidden');
+      return;
+    }
+
+    const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+    const savedDec = MoneyService.toNonNegativeDecimal(goal.savedNio);
+    const targetDec = MoneyService.toNonNegativeDecimal(goal.targetNio);
+    const remainingDec = Decimal.max(0, targetDec.minus(savedDec));
+    const requestedNioDec = MoneyService.parseDecimal(
+      MoneyService.toBaseNio(parsedDisplay, state.displayCurrency, rate),
+    );
+    const wasCapped = requestedNioDec.greaterThan(remainingDec);
+    const addedDec = Decimal.min(remainingDec, requestedNioDec);
+    const nextSavedDec = savedDec.plus(addedDec);
+    const nextPct = targetDec.greaterThan(0)
+      ? Decimal.min(100, nextSavedDec.div(targetDec).times(100).toDecimalPlaces(0, Decimal.ROUND_HALF_UP)).toNumber()
+      : 0;
+
+    const nextSavedDisplay = MoneyService.formatDisplay(nextSavedDec, state.displayCurrency, rate);
+    const targetDisplay = MoneyService.formatDisplay(targetDec, state.displayCurrency, rate);
+
+    if (wasCapped) {
+      const cappedDisplay = MoneyService.formatDisplay(addedDec, state.displayCurrency, rate);
+      previewText.textContent = `Se aplicarán ${cappedDisplay} para completar la meta (${nextSavedDisplay} / ${targetDisplay} · 100%).`;
+    } else if (nextSavedDec.greaterThanOrEqualTo(targetDec)) {
+      previewText.textContent = `¡Completarás esta meta! (${nextSavedDisplay} / ${targetDisplay} · 100%).`;
+    } else {
+      previewText.textContent = `Nuevo avance: ${nextSavedDisplay} / ${targetDisplay} (${nextPct}%).`;
+    }
+    previewBox.classList.remove('hidden');
   }
 
   private updateModalPreview(ctx: AppViewContext): void {

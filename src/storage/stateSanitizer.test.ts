@@ -151,8 +151,16 @@ describe('stateSanitizer', () => {
           originalMonthly: '-20',
           recordedExchangeRate: '36.6243',
           contributions: [
-            { id: '', amountNio: '-50', createdAt: 'bad-date' },
-            { id: 'c-2', amountNio: '100.25', createdAt: validIso },
+            { id: '', amountNio: '-50', note: '   ', createdAt: 'bad-date' },
+            {
+              id: 'c-2',
+              amountNio: '100.25',
+              note: '  Aporte extra  ',
+              originalCurrency: CurrencyCode.USD,
+              originalAmount: '2.74',
+              recordedExchangeRate: '36.6243',
+              createdAt: validIso,
+            },
           ],
           createdAt: 'not-a-date',
           updatedAt: validIso,
@@ -188,8 +196,13 @@ describe('stateSanitizer', () => {
     expect(goal.contributions).toHaveLength(2);
     expect(goal.contributions[0]?.id).toBe('contrib-0-0');
     expect(goal.contributions[0]?.amountNio).toBe('0.0000');
+    expect(goal.contributions[0]?.note).toBeUndefined();
     expect(Number.isNaN(new Date(goal.contributions[0]!.createdAt).getTime())).toBe(false);
     expect(goal.contributions[1]?.amountNio).toBe('100.2500');
+    expect(goal.contributions[1]?.note).toBe('Aporte extra');
+    expect(goal.contributions[1]?.originalCurrency).toBe(CurrencyCode.USD);
+    expect(goal.contributions[1]?.originalAmount).toBe('2.74');
+    expect(goal.contributions[1]?.recordedExchangeRate).toBe('36.6243');
   });
 
   it('sanitizeV4State composes ledger and preferences while preserving ledger updatedAt', () => {
