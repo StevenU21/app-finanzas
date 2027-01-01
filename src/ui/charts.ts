@@ -195,7 +195,13 @@ export function buildMonthlyColumnChartSvg(
         monthKey: point.monthKey,
         shortLabel: point.shortLabel,
         total: daily,
-        segments: [{ value: daily, selectedFill: '#e11d48', defaultFill: '#fda4af' }],
+        segments: [
+          {
+            value: daily,
+            selectedFill: 'var(--chart-exp-selected)',
+            defaultFill: 'var(--chart-exp-default)',
+          },
+        ],
       };
     }
 
@@ -204,9 +210,21 @@ export function buildMonthlyColumnChartSvg(
       shortLabel: point.shortLabel,
       total: fixed.plus(daily).plus(goals),
       segments: [
-        { value: fixed, selectedFill: '#f59e0b', defaultFill: '#fcd34d' },
-        { value: daily, selectedFill: '#e11d48', defaultFill: '#fda4af' },
-        { value: goals, selectedFill: '#10b981', defaultFill: '#6ee7b7' },
+        {
+          value: fixed,
+          selectedFill: 'var(--chart-fixed-selected)',
+          defaultFill: 'var(--chart-fixed-default)',
+        },
+        {
+          value: daily,
+          selectedFill: 'var(--chart-exp-selected)',
+          defaultFill: 'var(--chart-exp-default)',
+        },
+        {
+          value: goals,
+          selectedFill: 'var(--chart-goal-selected)',
+          defaultFill: 'var(--chart-goal-default)',
+        },
       ],
     };
   });
@@ -236,7 +254,13 @@ export function buildIncomeColumnChartSvg(
         monthKey: point.monthKey,
         shortLabel: point.shortLabel,
         total: variable,
-        segments: [{ value: variable, selectedFill: '#059669', defaultFill: '#6ee7b7' }],
+        segments: [
+          {
+            value: variable,
+            selectedFill: 'var(--chart-inc-selected)',
+            defaultFill: 'var(--chart-inc-default)',
+          },
+        ],
       };
     }
 
@@ -245,8 +269,16 @@ export function buildIncomeColumnChartSvg(
       shortLabel: point.shortLabel,
       total: fixed.plus(variable),
       segments: [
-        { value: fixed, selectedFill: '#0ea5e9', defaultFill: '#7dd3fc' },
-        { value: variable, selectedFill: '#059669', defaultFill: '#6ee7b7' },
+        {
+          value: fixed,
+          selectedFill: 'var(--chart-inc-fixed-selected)',
+          defaultFill: 'var(--chart-inc-fixed-default)',
+        },
+        {
+          value: variable,
+          selectedFill: 'var(--chart-inc-selected)',
+          defaultFill: 'var(--chart-inc-default)',
+        },
       ],
     };
   });

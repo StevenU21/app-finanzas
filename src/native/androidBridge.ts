@@ -15,7 +15,7 @@ export async function syncAndroidStatusBarTheme(theme: ThemeMode): Promise<void>
   try {
     if (theme === ThemeMode.DARK) {
       await StatusBar.setStyle({ style: Style.Dark });
-      await StatusBar.setBackgroundColor({ color: '#0f172a' });
+      await StatusBar.setBackgroundColor({ color: '#181b17' });
     } else {
       await StatusBar.setStyle({ style: Style.Light });
       await StatusBar.setBackgroundColor({ color: '#ffffff' });

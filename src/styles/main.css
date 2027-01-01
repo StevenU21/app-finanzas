@@ -17,18 +17,91 @@
   --chart-text-strong: #0f172a;
   --chart-text-muted: #64748b;
   --chart-donut-track: #f1f5f9;
+  --chart-exp-selected: #e11d48;
+  --chart-exp-default: #fda4af;
+  --chart-fixed-selected: #f59e0b;
+  --chart-fixed-default: #fcd34d;
+  --chart-goal-selected: #10b981;
+  --chart-goal-default: #6ee7b7;
+  --chart-inc-selected: #059669;
+  --chart-inc-default: #6ee7b7;
+  --chart-inc-fixed-selected: #0ea5e9;
+  --chart-inc-fixed-default: #7dd3fc;
 }
 
 html.dark {
   color-scheme: dark;
-  --chart-grid: #334155;
-  --chart-axis: #475569;
-  --chart-highlight: #1e293b;
-  --chart-empty: #334155;
-  --chart-empty-selected: #64748b;
-  --chart-text-strong: #f8fafc;
-  --chart-text-muted: #94a3b8;
-  --chart-donut-track: #1e293b;
+
+  /* Superficies y neutros orgánicos (carbón mineral / piedra musgo) */
+  --color-slate-950: #111310;
+  --color-slate-900: #181b17;
+  --color-slate-800: #212620;
+  --color-slate-700: #2e352c;
+  --color-slate-600: #424b40;
+  --color-slate-500: #6d786b;
+  --color-slate-400: #919c8e;
+  --color-slate-300: #c3cbc0;
+  --color-slate-200: #dce2d9;
+  --color-slate-100: #eef1ea;
+  --color-slate-50: #f6f8f3;
+
+  /* Acentos botánicos armónicos (sin neón estridente, contraste WCAG AA+) */
+  --color-emerald-300: #74c69d;
+  --color-emerald-400: #52b788;
+  --color-emerald-500: #3a9d71;
+  --color-emerald-600: #287f5a;
+  --color-emerald-700: #206a4b;
+  --color-emerald-800: #234736;
+  --color-emerald-900: #1b3629;
+  --color-emerald-950: #13281f;
+
+  /* Terracota cálida para salidas/gastos */
+  --color-rose-300: #eba092;
+  --color-rose-400: #e07a68;
+  --color-rose-500: #d16554;
+  --color-rose-600: #b84d3d;
+  --color-rose-700: #9e3f31;
+  --color-rose-800: #592b24;
+  --color-rose-900: #3f201c;
+  --color-rose-950: #2b1614;
+
+  /* Ocre miel para fijos */
+  --color-amber-300: #ebc884;
+  --color-amber-400: #dfb05c;
+  --color-amber-500: #cc9a42;
+  --color-amber-800: #57411c;
+  --color-amber-950: #2b2213;
+
+  /* Lavanda mineral para metas */
+  --color-indigo-300: #bcb5e6;
+  --color-indigo-400: #9d94d6;
+  --color-indigo-800: #393459;
+  --color-indigo-950: #221f33;
+
+  /* Paleta SVG de gráficos en modo oscuro */
+  --chart-grid: #293028;
+  --chart-axis: #3b4439;
+  --chart-highlight: #212720;
+  --chart-empty: #2a3129;
+  --chart-empty-selected: #6d786b;
+  --chart-text-strong: #eef1ea;
+  --chart-text-muted: #919c8e;
+  --chart-donut-track: #212720;
+  --chart-exp-selected: #e07a68;
+  --chart-exp-default: #7d4239;
+  --chart-fixed-selected: #dfb05c;
+  --chart-fixed-default: #7a6132;
+  --chart-goal-selected: #52b788;
+  --chart-goal-default: #2f664d;
+  --chart-inc-selected: #52b788;
+  --chart-inc-default: #2f664d;
+  --chart-inc-fixed-selected: #67a9b8;
+  --chart-inc-fixed-default: #355a63;
+}
+
+html.dark ::selection {
+  background-color: rgba(82, 183, 136, 0.28);
+  color: #f6f8f3;
 }
 
 @theme {
