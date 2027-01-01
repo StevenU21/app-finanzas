@@ -1,10 +1,12 @@
 import { isExpenseCategory } from './categories';
+import { toIsoTimestamp, tryParseIsoTimestamp } from './dateUtils';
 import type {
   BudgetState,
   CreateDailyExpenseDto,
   CreateExpenseDto,
   DailyExpenseItem,
   ExpenseItem,
+  IsoTimestampString,
 } from './dtos';
 import { captureMonthFixedSnapshot } from './fixedSnapshot';
 import { MoneyService } from './money';
@@ -14,7 +16,7 @@ export const ExpenseService = {
   addExpense(
     state: BudgetState,
     dto: CreateExpenseDto,
-    nowIso: string = new Date().toISOString(),
+    nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<BudgetState> {
     const trimmedName = dto.name.trim();
     if (!trimmedName) {
@@ -51,7 +53,7 @@ export const ExpenseService = {
     state: BudgetState,
     id: string,
     amountDisplay: string,
-    nowIso: string = new Date().toISOString(),
+    nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<BudgetState> {
     const parsed = MoneyService.tryParseNonNegative(amountDisplay);
     if (!parsed) {
@@ -80,7 +82,7 @@ export const ExpenseService = {
     return ok(captureMonthFixedSnapshot(nextState, new Date(nowIso)));
   },
 
-  deleteExpense(state: BudgetState, id: string, nowIso: string = new Date().toISOString()): BudgetState {
+  deleteExpense(state: BudgetState, id: string, nowIso: IsoTimestampString = toIsoTimestamp()): BudgetState {
     const nextState: BudgetState = {
       ...state,
       expenses: state.expenses.filter((exp) => exp.id !== id),
@@ -92,7 +94,7 @@ export const ExpenseService = {
   addDailyExpense(
     state: BudgetState,
     dto: CreateDailyExpenseDto,
-    nowIso: string = new Date().toISOString(),
+    nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<BudgetState> {
     const trimmedDetail = dto.detail.trim();
     if (!trimmedDetail) {
@@ -108,8 +110,7 @@ export const ExpenseService = {
 
     const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
     const amountNio = MoneyService.toBaseNio(parsedAmount, state.displayCurrency, rate);
-    const parsedDate = new Date(dto.occurredAtIso);
-    const occurredAt = Number.isNaN(parsedDate.getTime()) ? nowIso : parsedDate.toISOString();
+    const occurredAt = tryParseIsoTimestamp(dto.occurredAtIso) ?? nowIso;
 
     const newItem: DailyExpenseItem = {
       id: createDomainId('dexp'),
@@ -131,7 +132,7 @@ export const ExpenseService = {
     });
   },
 
-  deleteDailyExpense(state: BudgetState, id: string, nowIso: string = new Date().toISOString()): BudgetState {
+  deleteDailyExpense(state: BudgetState, id: string, nowIso: IsoTimestampString = toIsoTimestamp()): BudgetState {
     return {
       ...state,
       dailyExpenses: state.dailyExpenses.filter((item) => item.id !== id),

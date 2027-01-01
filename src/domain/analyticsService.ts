@@ -7,6 +7,7 @@ import {
   isoToLocalMonthKey,
   shiftMonthKey,
   toLocalMonthKey,
+  tryParseMonthKey,
 } from './dateUtils';
 import type {
   BudgetState,
@@ -15,9 +16,12 @@ import type {
   GoalItem,
   IncomeCategoryBreakdownItem,
   IncomeDashboardData,
+  IsoTimestampString,
   MonthDashboardData,
+  MonthKey,
   MonthlyComparisonPoint,
   MonthlyIncomeComparisonPoint,
+  NioDecimalString,
   VariableIncomeItem,
 } from './dtos';
 import { ExpenseCategory, IncomeCategory } from './enums';
@@ -44,8 +48,8 @@ export type RecentActivityItem =
       readonly title: string;
       readonly category: IncomeCategory;
       readonly categoryLabel: string;
-      readonly amountNio: string;
-      readonly occurredAt: string;
+      readonly amountNio: NioDecimalString;
+      readonly occurredAt: IsoTimestampString;
     }
   | {
       readonly id: string;
@@ -53,11 +57,11 @@ export type RecentActivityItem =
       readonly title: string;
       readonly category: ExpenseCategory;
       readonly categoryLabel: string;
-      readonly amountNio: string;
-      readonly occurredAt: string;
+      readonly amountNio: NioDecimalString;
+      readonly occurredAt: IsoTimestampString;
     };
 
-function resolveChartWindowEnd(selectedMonthKey: string, monthsCount: number, now: Date): string {
+function resolveChartWindowEnd(selectedMonthKey: MonthKey, monthsCount: number, now: Date): MonthKey {
   const currentMonthKey = toLocalMonthKey(now);
   const minWindowStart = shiftMonthKey(currentMonthKey, -(monthsCount - 1));
   if (selectedMonthKey <= currentMonthKey && selectedMonthKey >= minWindowStart) {
@@ -66,10 +70,10 @@ function resolveChartWindowEnd(selectedMonthKey: string, monthsCount: number, no
   return selectedMonthKey;
 }
 
-function groupByMonth<T extends { readonly occurredAt: string; readonly amountNio: string }>(
+function groupByMonth<T extends { readonly occurredAt: IsoTimestampString; readonly amountNio: NioDecimalString }>(
   items: readonly T[],
-): Map<string, MonthBucket<T>> {
-  const buckets = new Map<string, MonthBucket<T>>();
+): Map<MonthKey, MonthBucket<T>> {
+  const buckets = new Map<MonthKey, MonthBucket<T>>();
   for (const item of items) {
     const key = isoToLocalMonthKey(item.occurredAt);
     if (!key) {
@@ -87,8 +91,8 @@ function groupByMonth<T extends { readonly occurredAt: string; readonly amountNi
   return buckets;
 }
 
-function groupGoalContributionsByMonth(goals: readonly GoalItem[]): Map<string, Decimal> {
-  const totals = new Map<string, Decimal>();
+function groupGoalContributionsByMonth(goals: readonly GoalItem[]): Map<MonthKey, Decimal> {
+  const totals = new Map<MonthKey, Decimal>();
   for (const goal of goals) {
     for (const contrib of goal.contributions) {
       const key = isoToLocalMonthKey(contrib.createdAt);
@@ -102,7 +106,7 @@ function groupGoalContributionsByMonth(goals: readonly GoalItem[]): Map<string, 
   return totals;
 }
 
-function sumBucketUpToDay<T extends { readonly occurredAt: string; readonly amountNio: string }>(
+function sumBucketUpToDay<T extends { readonly occurredAt: IsoTimestampString; readonly amountNio: NioDecimalString }>(
   bucket: MonthBucket<T> | undefined,
   cutoffDay: number | null,
 ): Decimal {
@@ -124,8 +128,8 @@ function sumBucketUpToDay<T extends { readonly occurredAt: string; readonly amou
 
 function filterTransactionsForMonth<
   C extends string,
-  T extends { readonly occurredAt: string; readonly category: C },
->(items: readonly T[], monthKey: string, categoryFilter: C | 'ALL'): readonly T[] {
+  T extends { readonly occurredAt: IsoTimestampString; readonly category: C },
+>(items: readonly T[], monthKey: MonthKey, categoryFilter: C | 'ALL'): readonly T[] {
   return items
     .filter((item) => {
       if (isoToLocalMonthKey(item.occurredAt) !== monthKey) {
@@ -152,7 +156,7 @@ function buildCategoryBreakdown<C extends string>(
   catalog: readonly { readonly code: C }[],
   totalsByCat: Map<C, CategoryBucket>,
   grandTotal: Decimal,
-): { readonly category: C; readonly totalNio: string; readonly count: number; readonly percent: number }[] {
+): { readonly category: C; readonly totalNio: NioDecimalString; readonly count: number; readonly percent: number }[] {
   return catalog
     .map((cat) => {
       const entry = totalsByCat.get(cat.code) ?? { total: ZERO, count: 0 };
@@ -161,7 +165,7 @@ function buildCategoryBreakdown<C extends string>(
         : 0;
       return {
         category: cat.code,
-        totalNio: entry.total.toFixed(4),
+        totalNio: MoneyService.toBaseNioString(entry.total),
         count: entry.count,
         percent,
       };
@@ -173,9 +177,9 @@ function buildCategoryBreakdown<C extends string>(
 }
 
 function buildMonthlySeries<TPoint>(
-  windowEnd: string,
+  windowEnd: MonthKey,
   monthsCount: number,
-  buildPoint: (monthKey: string) => TPoint,
+  buildPoint: (monthKey: MonthKey) => TPoint,
 ): readonly TPoint[] {
   const series: TPoint[] = [];
   for (let offset = -(monthsCount - 1); offset <= 0; offset += 1) {
@@ -198,8 +202,8 @@ function computeDeltaPct(currentDec: Decimal, previousDec: Decimal): number | nu
 
 function resolveFixedExpenseTotalForMonth(
   state: BudgetState,
-  monthKey: string,
-  currentMonthKey: string,
+  monthKey: MonthKey,
+  currentMonthKey: MonthKey,
 ): Decimal {
   const snapshot = state.monthlyFixedSnapshots[monthKey];
   if (monthKey < currentMonthKey && snapshot) {
@@ -215,8 +219,8 @@ function resolveFixedExpenseTotalForMonth(
 
 function resolveFixedIncomeForMonth(
   state: BudgetState,
-  monthKey: string,
-  currentMonthKey: string,
+  monthKey: MonthKey,
+  currentMonthKey: MonthKey,
 ): { readonly totalDec: Decimal; readonly byCategory: Map<IncomeCategory, CategoryBucket> } {
   const byCategory = new Map<IncomeCategory, CategoryBucket>();
   const snapshot = state.monthlyFixedSnapshots[monthKey];
@@ -256,10 +260,10 @@ function resolveFixedIncomeForMonth(
 
 function buildExpensePointFromBuckets(
   state: BudgetState,
-  monthKey: string,
-  currentMonthKey: string,
-  expenseBuckets: Map<string, MonthBucket<DailyExpenseItem>>,
-  goalContribByMonth: Map<string, Decimal>,
+  monthKey: MonthKey,
+  currentMonthKey: MonthKey,
+  expenseBuckets: Map<MonthKey, MonthBucket<DailyExpenseItem>>,
+  goalContribByMonth: Map<MonthKey, Decimal>,
 ): MonthlyComparisonPoint {
   const bucket = expenseBuckets.get(monthKey);
   const dailyTotalDec = bucket ? bucket.totalDec : ZERO;
@@ -270,19 +274,19 @@ function buildExpensePointFromBuckets(
     monthKey,
     shortLabel: formatMonthLabel(monthKey, true),
     fullLabel: formatMonthLabel(monthKey, false),
-    dailyTotalNio: dailyTotalDec.toFixed(4),
-    fixedTotalNio: fixedTotalDec.toFixed(4),
-    goalContributionsNio: goalContribDec.toFixed(4),
-    combinedTotalNio: dailyTotalDec.plus(fixedTotalDec).plus(goalContribDec).toFixed(4),
+    dailyTotalNio: MoneyService.toBaseNioString(dailyTotalDec),
+    fixedTotalNio: MoneyService.toBaseNioString(fixedTotalDec),
+    goalContributionsNio: MoneyService.toBaseNioString(goalContribDec),
+    combinedTotalNio: MoneyService.toBaseNioString(dailyTotalDec.plus(fixedTotalDec).plus(goalContribDec)),
     transactionCount: bucket ? bucket.items.length : 0,
   };
 }
 
 function buildIncomePointFromBuckets(
   state: BudgetState,
-  monthKey: string,
-  currentMonthKey: string,
-  incomeBuckets: Map<string, MonthBucket<VariableIncomeItem>>,
+  monthKey: MonthKey,
+  currentMonthKey: MonthKey,
+  incomeBuckets: Map<MonthKey, MonthBucket<VariableIncomeItem>>,
 ): MonthlyIncomeComparisonPoint {
   const bucket = incomeBuckets.get(monthKey);
   const variableTotalDec = bucket ? bucket.totalDec : ZERO;
@@ -292,9 +296,9 @@ function buildIncomePointFromBuckets(
     monthKey,
     shortLabel: formatMonthLabel(monthKey, true),
     fullLabel: formatMonthLabel(monthKey, false),
-    variableTotalNio: variableTotalDec.toFixed(4),
-    fixedTotalNio: fixedTotalDec.toFixed(4),
-    combinedTotalNio: variableTotalDec.plus(fixedTotalDec).toFixed(4),
+    variableTotalNio: MoneyService.toBaseNioString(variableTotalDec),
+    fixedTotalNio: MoneyService.toBaseNioString(fixedTotalDec),
+    combinedTotalNio: MoneyService.toBaseNioString(variableTotalDec.plus(fixedTotalDec)),
     transactionCount: bucket ? bucket.items.length : 0,
   };
 }
@@ -319,8 +323,8 @@ function buildExpenseBreakdownFromItems(
 
 function buildIncomeBreakdownFromItems(
   state: BudgetState,
-  monthKey: string,
-  currentMonthKey: string,
+  monthKey: MonthKey,
+  currentMonthKey: MonthKey,
   monthVarItems: readonly VariableIncomeItem[],
 ): { readonly categories: readonly IncomeCategoryBreakdownItem[]; readonly fixedCount: number } {
   const { totalDec: fixedTotalDec, byCategory: fixedByCat } = resolveFixedIncomeForMonth(
@@ -361,27 +365,30 @@ export const AnalyticsService = {
   // ==========================================
   getDailyExpensesForMonth(
     dailyExpenses: readonly DailyExpenseItem[],
-    monthKey: string,
+    monthKey: MonthKey,
     categoryFilter: ExpenseCategory | 'ALL' = 'ALL',
   ): readonly DailyExpenseItem[] {
     return filterTransactionsForMonth(dailyExpenses, monthKey, categoryFilter);
   },
 
-  calculateMonthDailyTotalNio(dailyExpenses: readonly DailyExpenseItem[], monthKey: string): string {
+  calculateMonthDailyTotalNio(
+    dailyExpenses: readonly DailyExpenseItem[],
+    monthKey: MonthKey,
+  ): NioDecimalString {
     const bucket = groupByMonth(dailyExpenses).get(monthKey);
-    return (bucket ? bucket.totalDec : ZERO).toFixed(4);
+    return MoneyService.toBaseNioString(bucket ? bucket.totalDec : ZERO);
   },
 
   calculateCategoryBreakdown(
     dailyExpenses: readonly DailyExpenseItem[],
-    monthKey: string,
+    monthKey: MonthKey,
   ): readonly CategoryBreakdownItem[] {
     return buildExpenseBreakdownFromItems(this.getDailyExpensesForMonth(dailyExpenses, monthKey));
   },
 
   calculateMonthlyComparison(
     state: BudgetState,
-    selectedMonthKey: string,
+    selectedMonthKey: MonthKey,
     monthsCount = 6,
     now: Date = new Date(),
   ): readonly MonthlyComparisonPoint[] {
@@ -397,7 +404,7 @@ export const AnalyticsService = {
 
   calculateMonthDashboard(
     state: BudgetState,
-    selectedMonthKey: string,
+    selectedMonthKey: MonthKey,
     now: Date = new Date(),
   ): MonthDashboardData {
     const currentMonthKey = toLocalMonthKey(now);
@@ -413,7 +420,7 @@ export const AnalyticsService = {
     );
     const dailyTotalDec = MoneyService.parseDecimal(selectedPoint.dailyTotalNio);
     const daysElapsed = getDaysElapsedInMonth(selectedMonthKey, now);
-    const dailyAverageNio = daysElapsed > 0 ? dailyTotalDec.div(daysElapsed).toFixed(4) : null;
+    const dailyAverageNio = daysElapsed > 0 ? MoneyService.toBaseNioString(dailyTotalDec.div(daysElapsed)) : null;
 
     const comparisonCutoffDay = selectedMonthKey === currentMonthKey ? Math.max(1, now.getDate()) : null;
     const prevMonthKey = shiftMonthKey(selectedMonthKey, -1);
@@ -428,13 +435,18 @@ export const AnalyticsService = {
       buildExpensePointFromBuckets(state, monthKey, currentMonthKey, expenseBuckets, goalContribByMonth),
     );
 
-    const historyKeys = new Set<string>([
+    const historyKeys = new Set<MonthKey>([
       currentMonthKey,
       selectedMonthKey,
       ...expenseBuckets.keys(),
       ...goalContribByMonth.keys(),
-      ...Object.keys(state.monthlyFixedSnapshots),
     ]);
+    for (const rawKey of Object.keys(state.monthlyFixedSnapshots)) {
+      const validKey = tryParseMonthKey(rawKey);
+      if (validKey) {
+        historyKeys.add(validKey);
+      }
+    }
 
     const monthlyHistoryTable = Array.from(historyKeys)
       .sort((a, b) => b.localeCompare(a))
@@ -451,7 +463,7 @@ export const AnalyticsService = {
       combinedTotalNio: selectedPoint.combinedTotalNio,
       transactionCount: selectedPoint.transactionCount,
       dailyAverageNio,
-      previousMonthDailyTotalNio: prevDailyDec.toFixed(4),
+      previousMonthDailyTotalNio: MoneyService.toBaseNioString(prevDailyDec),
       comparisonCutoffDay,
       vsPreviousMonthPct,
       topCategory,
@@ -466,20 +478,23 @@ export const AnalyticsService = {
   // ==========================================
   getVariableIncomesForMonth(
     variableIncomes: readonly VariableIncomeItem[],
-    monthKey: string,
+    monthKey: MonthKey,
     categoryFilter: IncomeCategory | 'ALL' = 'ALL',
   ): readonly VariableIncomeItem[] {
     return filterTransactionsForMonth(variableIncomes, monthKey, categoryFilter);
   },
 
-  calculateMonthVariableIncomeTotalNio(variableIncomes: readonly VariableIncomeItem[], monthKey: string): string {
+  calculateMonthVariableIncomeTotalNio(
+    variableIncomes: readonly VariableIncomeItem[],
+    monthKey: MonthKey,
+  ): NioDecimalString {
     const bucket = groupByMonth(variableIncomes).get(monthKey);
-    return (bucket ? bucket.totalDec : ZERO).toFixed(4);
+    return MoneyService.toBaseNioString(bucket ? bucket.totalDec : ZERO);
   },
 
   calculateIncomeCategoryBreakdown(
     state: BudgetState,
-    monthKey: string,
+    monthKey: MonthKey,
     now: Date = new Date(),
   ): readonly IncomeCategoryBreakdownItem[] {
     const monthVarItems = this.getVariableIncomesForMonth(state.variableIncomes, monthKey);
@@ -488,7 +503,7 @@ export const AnalyticsService = {
 
   calculateMonthlyIncomeComparison(
     state: BudgetState,
-    selectedMonthKey: string,
+    selectedMonthKey: MonthKey,
     monthsCount = 6,
     now: Date = new Date(),
   ): readonly MonthlyIncomeComparisonPoint[] {
@@ -503,7 +518,7 @@ export const AnalyticsService = {
 
   calculateIncomeDashboard(
     state: BudgetState,
-    selectedMonthKey: string,
+    selectedMonthKey: MonthKey,
     now: Date = new Date(),
   ): IncomeDashboardData {
     const currentMonthKey = toLocalMonthKey(now);
@@ -530,12 +545,17 @@ export const AnalyticsService = {
       buildIncomePointFromBuckets(state, monthKey, currentMonthKey, incomeBuckets),
     );
 
-    const historyKeys = new Set<string>([
+    const historyKeys = new Set<MonthKey>([
       currentMonthKey,
       selectedMonthKey,
       ...incomeBuckets.keys(),
-      ...Object.keys(state.monthlyFixedSnapshots),
     ]);
+    for (const rawKey of Object.keys(state.monthlyFixedSnapshots)) {
+      const validKey = tryParseMonthKey(rawKey);
+      if (validKey) {
+        historyKeys.add(validKey);
+      }
+    }
 
     const monthlyHistoryTable = Array.from(historyKeys)
       .sort((a, b) => b.localeCompare(a))
@@ -549,7 +569,7 @@ export const AnalyticsService = {
       combinedTotalNio: selectedPoint.combinedTotalNio,
       transactionCount: selectedPoint.transactionCount,
       fixedCount,
-      previousMonthVariableTotalNio: prevVarDec.toFixed(4),
+      previousMonthVariableTotalNio: MoneyService.toBaseNioString(prevVarDec),
       comparisonCutoffDay,
       vsPreviousMonthPct,
       topCategory,
@@ -561,7 +581,7 @@ export const AnalyticsService = {
 
   getRecentMonthlyActivity(
     state: BudgetState,
-    monthKey: string,
+    monthKey: MonthKey,
     limit = 5,
   ): readonly RecentActivityItem[] {
     const incomeActivities: RecentActivityItem[] = state.variableIncomes

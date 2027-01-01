@@ -1,10 +1,10 @@
-import type { BudgetState, BudgetSummary } from '../domain/dtos';
+import type { BudgetState, BudgetSummary, MonthKey } from '../domain/dtos';
 import type { ExpenseSubTab, ModalId, TabId } from '../domain/enums';
 
 export interface AppViewContext {
   getState(): BudgetState;
-  getSelectedMonthKey(): string;
-  setSelectedMonthKey(monthKey: string): void;
+  getSelectedMonthKey(): MonthKey;
+  setSelectedMonthKey(monthKey: MonthKey): void;
   shiftSelectedMonth(delta: number): void;
   resetSelectedMonthToToday(): void;
   commitState(nextState: BudgetState): void;

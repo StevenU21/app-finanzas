@@ -1,3 +1,5 @@
+import type { IsoTimestampString, MonthKey } from './dtos';
+
 const MONTH_NAMES_FULL = [
   'Enero',
   'Febrero',
@@ -15,8 +17,32 @@ const MONTH_NAMES_FULL = [
 
 export const MONTH_NAMES_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'] as const;
 
+export const MONTH_KEY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
 export function pad2(n: number): string {
   return String(n).padStart(2, '0');
+}
+
+export function toIsoTimestamp(date: Date = new Date()): IsoTimestampString {
+  if (Number.isNaN(date.getTime())) {
+    throw new RangeError('Invalid Date');
+  }
+  return date.toISOString() as IsoTimestampString;
+}
+
+export function tryParseIsoTimestamp(raw: unknown): IsoTimestampString | null {
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    return null;
+  }
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? null : (parsed.toISOString() as IsoTimestampString);
+}
+
+export function tryParseMonthKey(raw: unknown): MonthKey | null {
+  if (typeof raw === 'string' && MONTH_KEY_PATTERN.test(raw)) {
+    return raw as MonthKey;
+  }
+  return null;
 }
 
 function parseMonthKey(monthKey: string): { readonly year: number; readonly monthIndex: number } {
@@ -34,11 +60,11 @@ function parseMonthKey(monthKey: string): { readonly year: number; readonly mont
   return { year, monthIndex: month - 1 };
 }
 
-export function toLocalMonthKey(date: Date): string {
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`;
+export function toLocalMonthKey(date: Date): MonthKey {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}` as MonthKey;
 }
 
-export function isoToLocalMonthKey(iso: string): string | null {
+export function isoToLocalMonthKey(iso: string): MonthKey | null {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) {
     return null;
@@ -54,14 +80,14 @@ export function isoToLocalDayOfMonth(iso: string): number | null {
   return parsed.getDate();
 }
 
-export function shiftMonthKey(monthKey: string, deltaMonths: number): string {
+export function shiftMonthKey(monthKey: MonthKey, deltaMonths: number): MonthKey {
   const { year, monthIndex } = parseMonthKey(monthKey);
   // Day 1 prevents day-31 overflow across month/year boundaries
   const shifted = new Date(year, monthIndex + deltaMonths, 1);
   return toLocalMonthKey(shifted);
 }
 
-export function formatMonthLabel(monthKey: string, short = false): string {
+export function formatMonthLabel(monthKey: MonthKey, short = false): string {
   const { year, monthIndex } = parseMonthKey(monthKey);
   if (short) {
     const shortName = MONTH_NAMES_SHORT[monthIndex] ?? 'Ene';
@@ -92,19 +118,22 @@ export function toDateTimeLocalInputValue(date: Date = new Date()): string {
   return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
 }
 
-export function fromDateTimeLocalInputValue(raw: string, fallbackNow: Date = new Date()): string {
+export function fromDateTimeLocalInputValue(
+  raw: string,
+  fallbackNow: Date = new Date(),
+): IsoTimestampString {
   const trimmed = raw.trim();
   if (!trimmed) {
-    return fallbackNow.toISOString();
+    return toIsoTimestamp(fallbackNow);
   }
   const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) {
-    return fallbackNow.toISOString();
+    return toIsoTimestamp(fallbackNow);
   }
-  return parsed.toISOString();
+  return toIsoTimestamp(parsed);
 }
 
-export function getDaysElapsedInMonth(monthKey: string, now: Date = new Date()): number {
+export function getDaysElapsedInMonth(monthKey: MonthKey, now: Date = new Date()): number {
   const { year, monthIndex } = parseMonthKey(monthKey);
   const currentKey = toLocalMonthKey(now);
 

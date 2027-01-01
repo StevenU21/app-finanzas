@@ -1,8 +1,10 @@
+import { toIsoTimestamp, tryParseIsoTimestamp } from './dateUtils';
 import type {
   BudgetState,
   CreateFixedIncomeDto,
   CreateVariableIncomeDto,
   FixedIncomeItem,
+  IsoTimestampString,
   VariableIncomeItem,
 } from './dtos';
 import { captureMonthFixedSnapshot } from './fixedSnapshot';
@@ -14,7 +16,7 @@ export const IncomeService = {
   addFixedIncome(
     state: BudgetState,
     dto: CreateFixedIncomeDto,
-    nowIso: string = new Date().toISOString(),
+    nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<BudgetState> {
     const trimmedName = dto.name.trim();
     if (!trimmedName) {
@@ -55,7 +57,7 @@ export const IncomeService = {
     state: BudgetState,
     id: string,
     amountDisplay: string,
-    nowIso: string = new Date().toISOString(),
+    nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<BudgetState> {
     const parsed = MoneyService.tryParseNonNegative(amountDisplay);
     if (!parsed) {
@@ -84,7 +86,7 @@ export const IncomeService = {
     return ok(captureMonthFixedSnapshot(nextState, new Date(nowIso)));
   },
 
-  deleteFixedIncome(state: BudgetState, id: string, nowIso: string = new Date().toISOString()): BudgetState {
+  deleteFixedIncome(state: BudgetState, id: string, nowIso: IsoTimestampString = toIsoTimestamp()): BudgetState {
     const nextState: BudgetState = {
       ...state,
       fixedIncomes: state.fixedIncomes.filter((inc) => inc.id !== id),
@@ -96,7 +98,7 @@ export const IncomeService = {
   addVariableIncome(
     state: BudgetState,
     dto: CreateVariableIncomeDto,
-    nowIso: string = new Date().toISOString(),
+    nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<BudgetState> {
     const trimmedDetail = dto.detail.trim();
     if (!trimmedDetail) {
@@ -112,8 +114,7 @@ export const IncomeService = {
 
     const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
     const amountNio = MoneyService.toBaseNio(parsedAmount, state.displayCurrency, rate);
-    const parsedDate = new Date(dto.occurredAtIso);
-    const occurredAt = Number.isNaN(parsedDate.getTime()) ? nowIso : parsedDate.toISOString();
+    const occurredAt = tryParseIsoTimestamp(dto.occurredAtIso) ?? nowIso;
 
     const newItem: VariableIncomeItem = {
       id: createDomainId('vinc'),
@@ -135,7 +136,7 @@ export const IncomeService = {
     });
   },
 
-  deleteVariableIncome(state: BudgetState, id: string, nowIso: string = new Date().toISOString()): BudgetState {
+  deleteVariableIncome(state: BudgetState, id: string, nowIso: IsoTimestampString = toIsoTimestamp()): BudgetState {
     return {
       ...state,
       variableIncomes: state.variableIncomes.filter((item) => item.id !== id),

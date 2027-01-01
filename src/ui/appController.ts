@@ -7,6 +7,7 @@ import {
   type BudgetState,
   type BudgetSummary,
   type LedgerData,
+  type MonthKey,
 } from '../domain/dtos';
 import { CurrencyCode, ExpenseSubTab, ModalId, TabId, ThemeMode } from '../domain/enums';
 import { captureMonthFixedSnapshot } from '../domain/fixedSnapshot';
@@ -33,8 +34,8 @@ const THEME_CACHE_KEY = 'finanzameta_theme';
 
 export class AppController {
   private state: BudgetState;
-  private selectedMonthKey: string = toLocalMonthKey(new Date());
-  private lastKnownCurrentMonthKey: string = toLocalMonthKey(new Date());
+  private selectedMonthKey: MonthKey = toLocalMonthKey(new Date());
+  private lastKnownCurrentMonthKey: MonthKey = toLocalMonthKey(new Date());
   private dirtyViews = new Set<TabId>(TAB_ORDER);
   private debouncedSaveTimer: number | undefined;
   private pendingDebouncedLedger: LedgerData | null = null;
@@ -76,7 +77,7 @@ export class AppController {
     this.ctx = {
       getState: () => this.state,
       getSelectedMonthKey: () => this.selectedMonthKey,
-      setSelectedMonthKey: (monthKey: string) => {
+      setSelectedMonthKey: (monthKey: MonthKey) => {
         this.selectedMonthKey = monthKey;
       },
       shiftSelectedMonth: (delta: number) => {

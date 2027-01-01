@@ -2,14 +2,18 @@ import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enum
 
 export const DEFAULT_EXCHANGE_RATE_NIO_PER_USD = '36.6243';
 
-/** Monetary amount stored in base currency (NIO) with 4 fixed decimal places (e.g. "1234.5600"). */
-export type NioDecimalString = string;
+declare const NIO_DECIMAL_BRAND: unique symbol;
+declare const ISO_TIMESTAMP_BRAND: unique symbol;
+declare const MONTH_KEY_BRAND: unique symbol;
 
-/** ISO-8601 UTC timestamp string (e.g. "2026-11-10T12:00:00.000Z"). */
-export type IsoTimestampString = string;
+/** Nominal monetary amount stored in base currency (NIO) with 4 fixed decimal places (e.g. "1234.5600"). */
+export type NioDecimalString = string & { readonly [NIO_DECIMAL_BRAND]: 'NioDecimalString' };
 
-/** Local calendar month key in YYYY-MM format (e.g. "2026-11"). */
-export type MonthKey = string;
+/** Nominal ISO-8601 UTC timestamp string (e.g. "2026-11-10T12:00:00.000Z"). */
+export type IsoTimestampString = string & { readonly [ISO_TIMESTAMP_BRAND]: 'IsoTimestampString' };
+
+/** Nominal local calendar month key in YYYY-MM format (e.g. "2026-11"). */
+export type MonthKey = string & { readonly [MONTH_KEY_BRAND]: 'MonthKey' };
 
 export interface MonthlyFixedCategorySnapshot {
   readonly totalNio: NioDecimalString;
@@ -254,7 +258,9 @@ export interface LedgerData {
   readonly updatedAt: IsoTimestampString;
 }
 
-export function createDefaultDevicePreferences(nowIso: IsoTimestampString = new Date().toISOString()): DevicePreferences {
+export function createDefaultDevicePreferences(
+  nowIso: IsoTimestampString = new Date().toISOString() as IsoTimestampString,
+): DevicePreferences {
   return {
     displayCurrency: CurrencyCode.NIO,
     theme: ThemeMode.LIGHT,
@@ -263,7 +269,9 @@ export function createDefaultDevicePreferences(nowIso: IsoTimestampString = new 
   };
 }
 
-export function createDefaultLedgerData(nowIso: IsoTimestampString = new Date().toISOString()): LedgerData {
+export function createDefaultLedgerData(
+  nowIso: IsoTimestampString = new Date().toISOString() as IsoTimestampString,
+): LedgerData {
   return {
     schemaVersion: 4,
     fixedIncomes: [],
@@ -294,7 +302,7 @@ export function composeBudgetState(ledger: LedgerData, preferences: DevicePrefer
 
 export function extractDevicePreferences(
   state: BudgetState,
-  nowIso: IsoTimestampString = new Date().toISOString(),
+  nowIso: IsoTimestampString = new Date().toISOString() as IsoTimestampString,
 ): DevicePreferences {
   return {
     displayCurrency: state.displayCurrency,
@@ -317,6 +325,8 @@ export function extractLedgerData(state: BudgetState): LedgerData {
   };
 }
 
-export function createDefaultBudgetState(nowIso: IsoTimestampString = new Date().toISOString()): BudgetState {
+export function createDefaultBudgetState(
+  nowIso: IsoTimestampString = new Date().toISOString() as IsoTimestampString,
+): BudgetState {
   return composeBudgetState(createDefaultLedgerData(nowIso), createDefaultDevicePreferences(nowIso));
 }

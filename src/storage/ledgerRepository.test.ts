@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDefaultBudgetState, createDefaultLedgerData } from '../domain/dtos';
+import { tryParseIsoTimestamp } from '../domain/dateUtils';
+import { createDefaultBudgetState, createDefaultLedgerData, type IsoTimestampString } from '../domain/dtos';
 import { CurrencyCode, ThemeMode } from '../domain/enums';
+
+function iso(raw: string): IsoTimestampString {
+  const parsed = tryParseIsoTimestamp(raw);
+  if (!parsed) throw new Error(`Invalid test IsoTimestampString: ${raw}`);
+  return parsed;
+}
 
 const store = new Map<string, string>();
 let failNextSet = false;
@@ -46,7 +53,7 @@ describe('LedgerRepository', () => {
 
   it('upgrades transparently from unified v4 storage while stripping preference keys', async () => {
     const unified = {
-      ...createDefaultBudgetState('2026-10-01T12:00:00.000Z'),
+      ...createDefaultBudgetState(iso('2026-10-01T12:00:00.000Z')),
       displayCurrency: CurrencyCode.USD,
       theme: ThemeMode.DARK,
       exchangeRateNioPerUsd: '37.5',
@@ -93,7 +100,7 @@ describe('LedgerRepository', () => {
 
   it('reports write failures explicitly and keeps the save queue usable afterwards', async () => {
     const repo = new LedgerRepository();
-    const ledger = createDefaultLedgerData('2026-11-10T12:00:00.000Z');
+    const ledger = createDefaultLedgerData(iso('2026-11-10T12:00:00.000Z'));
 
     failNextSet = true;
     const failed = await repo.save(ledger);

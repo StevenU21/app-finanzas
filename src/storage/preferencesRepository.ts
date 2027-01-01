@@ -1,4 +1,5 @@
 import { Preferences } from '@capacitor/preferences';
+import { toIsoTimestamp } from '../domain/dateUtils';
 import {
   DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
   createDefaultDevicePreferences,
@@ -30,7 +31,7 @@ export class PreferencesRepository {
         const upgraded: DevicePreferences = {
           ...prefs,
           exchangeRateNioPerUsd: DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
-          updatedAt: new Date().toISOString(),
+          updatedAt: toIsoTimestamp(),
         };
         await this.save(upgraded);
         return upgraded;

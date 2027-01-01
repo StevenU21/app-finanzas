@@ -1,11 +1,21 @@
 import Decimal from 'decimal.js';
 import { describe, expect, it } from 'vitest';
-import type { MonthDashboardData } from '../../domain/dtos';
+import { tryParseMonthKey } from '../../domain/dateUtils';
+import type { MonthDashboardData, MonthKey } from '../../domain/dtos';
 import { CurrencyCode } from '../../domain/enums';
+import { MoneyService } from '../../domain/money';
 import { renderExpenseAnalyticsDashboardHtml } from './analyticsView';
 import { renderGoalsListHtml } from './goalsView';
 import { renderHomeRecentActivityHtml } from './homeView';
 import { renderBackupCurrentSummaryHtml } from './settingsView';
+
+function mk(raw: string): MonthKey {
+  const parsed = tryParseMonthKey(raw);
+  if (!parsed) throw new Error(`Invalid test MonthKey: ${raw}`);
+  return parsed;
+}
+
+const nio = (raw: string) => MoneyService.toNonNegativeNioString(raw);
 
 describe('Pure View Renderers', () => {
   it('escapes HTML/XSS payloads in recent activity and goal cards', () => {
@@ -50,15 +60,15 @@ describe('Pure View Renderers', () => {
 
   it('renders future-month daily average placeholder and MTD cutoff label', () => {
     const baseDashboard: MonthDashboardData = {
-      selectedMonthKey: '2026-12',
+      selectedMonthKey: mk('2026-12'),
       monthLabel: 'Diciembre 2026',
-      dailyTotalNio: '1200.0000',
-      fixedTotalNio: '5000.0000',
-      goalContributionsNio: '0.0000',
-      combinedTotalNio: '6200.0000',
+      dailyTotalNio: nio('1200'),
+      fixedTotalNio: nio('5000'),
+      goalContributionsNio: nio('0'),
+      combinedTotalNio: nio('6200'),
       transactionCount: 3,
       dailyAverageNio: null,
-      previousMonthDailyTotalNio: '1000.0000',
+      previousMonthDailyTotalNio: nio('1000'),
       comparisonCutoffDay: 10,
       vsPreviousMonthPct: 20,
       topCategory: null,

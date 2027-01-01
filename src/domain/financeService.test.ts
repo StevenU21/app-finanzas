@@ -2,7 +2,8 @@ import Decimal from 'decimal.js';
 import { describe, expect, it } from 'vitest';
 import { BudgetSummaryService } from './budgetSummaryService';
 import { CATEGORY_META_MAP, EXPENSE_CATEGORIES } from './categories';
-import { createDefaultBudgetState } from './dtos';
+import { toIsoTimestamp, tryParseIsoTimestamp, tryParseMonthKey } from './dateUtils';
+import { createDefaultBudgetState, type IsoTimestampString, type MonthKey } from './dtos';
 import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
 import { ExpenseService } from './expenseService';
 import { GoalService } from './goalService';
@@ -10,6 +11,18 @@ import { INCOME_CATEGORIES, INCOME_CATEGORY_META_MAP } from './incomeCategories'
 import { IncomeService } from './incomeService';
 import { MoneyService } from './money';
 import { PreferencesService } from './preferencesService';
+
+function iso(raw: string): IsoTimestampString {
+  const parsed = tryParseIsoTimestamp(raw);
+  if (!parsed) throw new Error(`Invalid test IsoTimestampString: ${raw}`);
+  return parsed;
+}
+
+function mk(raw: string): MonthKey {
+  const parsed = tryParseMonthKey(raw);
+  if (!parsed) throw new Error(`Invalid test MonthKey: ${raw}`);
+  return parsed;
+}
 
 function unwrap<T>(result: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string }): T {
   expect(result.ok).toBe(true);
@@ -21,7 +34,7 @@ function unwrap<T>(result: { readonly ok: true; readonly value: T } | { readonly
 
 describe('MoneyService', () => {
   it('avoids native floating-point drift on decimal addition', () => {
-    const nowIso = '2026-01-01T00:00:00.000Z';
+    const nowIso = iso('2026-01-01T00:00:00.000Z');
     const baseState = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
     let state = unwrap(
       IncomeService.addFixedIncome(
@@ -56,7 +69,7 @@ describe('MoneyService', () => {
 describe('Split Domain Services', () => {
   it('starts with an empty default budget state, BCN rate, and zeroed summary totals', () => {
     const refNow = new Date(2026, 11, 27, 12, 0, 0);
-    const state = createDefaultBudgetState(refNow.toISOString());
+    const state = createDefaultBudgetState(toIsoTimestamp(refNow));
 
     expect(state.exchangeRateNioPerUsd).toBe('36.6243');
     expect(state.fixedIncomes).toEqual([]);
@@ -72,7 +85,7 @@ describe('Split Domain Services', () => {
   });
 
   it('defaults theme to light, updates via PreferencesService.setTheme without altering ledger updatedAt, and preserves on resetBudget', () => {
-    const nowIso = '2026-12-27T12:00:00.000Z';
+    const nowIso = iso('2026-12-27T12:00:00.000Z');
     const initial = createDefaultBudgetState(nowIso);
     expect(initial.theme).toBe(ThemeMode.LIGHT);
     expect(PreferencesService.setTheme(initial, ThemeMode.LIGHT)).toBe(initial);
@@ -82,14 +95,19 @@ describe('Split Domain Services', () => {
     expect(darkState.updatedAt).toBe(nowIso);
 
     const withExpense = unwrap(ExpenseService.addExpense(darkState, { name: 'Agua', amountDisplay: '150' }, nowIso));
-    const resetState = BudgetSummaryService.resetBudget(withExpense, '2026-12-29T00:00:00.000Z');
+    const resetState = BudgetSummaryService.resetBudget(withExpense, iso('2026-12-29T00:00:00.000Z'));
     expect(resetState.theme).toBe(ThemeMode.DARK);
     expect(resetState.expenses).toEqual([]);
   });
 
   it('fixes the day-31 month overflow bug in GoalService.calculateGoalTime', () => {
     const jan31 = new Date(2026, 0, 31);
-    const timeline = GoalService.calculateGoalTime('2000', '2000', '0', jan31);
+    const timeline = GoalService.calculateGoalTime(
+      MoneyService.toNonNegativeNioString('2000'),
+      MoneyService.toNonNegativeNioString('2000'),
+      MoneyService.toNonNegativeNioString('0'),
+      jan31,
+    );
 
     expect(timeline.completed).toBe(false);
     expect(timeline.monthsCeil).toBe(1);
@@ -99,7 +117,7 @@ describe('Split Domain Services', () => {
 
   it('only counts goals as monthly outflow once a contribution is actively recorded', () => {
     const refNow = new Date(2026, 4, 10, 12, 0, 0);
-    const nowIso = refNow.toISOString();
+    const nowIso = toIsoTimestamp(refNow);
     let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
     state = unwrap(
       IncomeService.addFixedIncome(
@@ -133,7 +151,7 @@ describe('Split Domain Services', () => {
   });
 
   it('caps saved amount at target and records ISO timestamped contributions', () => {
-    const nowIso = '2026-05-01T12:00:00.000Z';
+    const nowIso = iso('2026-05-01T12:00:00.000Z');
     let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
     state = unwrap(
       GoalService.addGoal(
@@ -144,7 +162,7 @@ describe('Split Domain Services', () => {
     );
 
     const goalId = state.goals[0]?.id ?? '';
-    const contribIso = '2026-05-15T09:30:00.000Z';
+    const contribIso = iso('2026-05-15T09:30:00.000Z');
     const result = unwrap(GoalService.addMonthSavingToGoal(state, goalId, contribIso));
     expect(result.completed).toBe(true);
     expect(result.addedNio).toBe('500.0000');
@@ -162,7 +180,7 @@ describe('Split Domain Services', () => {
 
   it('adds fixed and variable incomes plus daily expenses with USD conversion and month filtering', () => {
     const refNow = new Date(2026, 10, 15, 12, 0, 0);
-    const nowIso = refNow.toISOString();
+    const nowIso = toIsoTimestamp(refNow);
     let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
 
     state = unwrap(
@@ -181,7 +199,7 @@ describe('Split Domain Services', () => {
           detail: 'Regalo',
           amountDisplay: '100',
           category: IncomeCategory.REGALOS,
-          occurredAtIso: new Date(2026, 10, 12, 10, 0, 0).toISOString(),
+          occurredAtIso: toIsoTimestamp(new Date(2026, 10, 12, 10, 0, 0)),
         },
         nowIso,
       ),
@@ -193,7 +211,7 @@ describe('Split Domain Services', () => {
           detail: 'Cobro Octubre',
           amountDisplay: '50',
           category: IncomeCategory.ABONOS,
-          occurredAtIso: new Date(2026, 9, 25, 10, 0, 0).toISOString(),
+          occurredAtIso: toIsoTimestamp(new Date(2026, 9, 25, 10, 0, 0)),
         },
         nowIso,
       ),
@@ -205,7 +223,7 @@ describe('Split Domain Services', () => {
           detail: 'Café y pan',
           amountDisplay: '10',
           category: ExpenseCategory.ALIMENTACION,
-          occurredAtIso: new Date(2026, 10, 10, 9, 30, 0).toISOString(),
+          occurredAtIso: toIsoTimestamp(new Date(2026, 10, 10, 9, 30, 0)),
         },
         nowIso,
       ),
@@ -238,7 +256,7 @@ describe('Split Domain Services', () => {
 
   it('reports real allocatedPct above 100% while capping visual bar widths', () => {
     const refNow = new Date(2026, 5, 15, 12, 0, 0);
-    const nowIso = refNow.toISOString();
+    const nowIso = toIsoTimestamp(refNow);
     let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
     state = unwrap(
       IncomeService.addFixedIncome(
@@ -269,7 +287,7 @@ describe('Split Domain Services', () => {
 
   it('returns explicit DomainResult errors for invalid writes and keeps dynamic category maps consistent', () => {
     const novDate = new Date(2026, 10, 10, 12, 0, 0);
-    const novIso = novDate.toISOString();
+    const novIso = toIsoTimestamp(novDate);
     let state = PreferencesService.setCurrency(createDefaultBudgetState(novIso), CurrencyCode.USD);
 
     expect(PreferencesService.setExchangeRate(state, '0').ok).toBe(false);
@@ -293,7 +311,7 @@ describe('Split Domain Services', () => {
     expect(inc.originalCurrency).toBe(CurrencyCode.USD);
     expect(inc.originalAmount).toBe('500');
     expect(inc.recordedExchangeRate).toBe('36.6243');
-    expect(state.monthlyFixedSnapshots['2026-11']).toBeDefined();
+    expect(state.monthlyFixedSnapshots[mk('2026-11')]).toBeDefined();
 
     // Blank inline updates return failure result instead of zeroing amounts
     expect(IncomeService.updateFixedIncomeAmount(state, inc.id, '', novIso).ok).toBe(false);

@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
-import { isoToLocalMonthKey, toLocalMonthKey } from './dateUtils';
-import type { BudgetState, BudgetSummary } from './dtos';
+import { isoToLocalMonthKey, toIsoTimestamp, toLocalMonthKey } from './dateUtils';
+import type { BudgetState, BudgetSummary, IsoTimestampString, NioDecimalString } from './dtos';
 import { MoneyService } from './money';
 
 export const BudgetSummaryService = {
@@ -79,15 +79,15 @@ export const BudgetSummaryService = {
     }
 
     return {
-      totalFixedIncomeNio: totalFixedIncome.toFixed(4),
-      totalVariableIncomeNio: totalVariableIncome.toFixed(4),
-      totalIncomeNio: totalIncome.toFixed(4),
-      totalExpensesNio: totalExpenses.toFixed(4),
-      totalDailyExpensesNio: totalDailyExpenses.toFixed(4),
-      totalGoalContributionsNio: totalGoalContributions.toFixed(4),
-      plannedGoalsMonthlyNio: plannedGoalsMonthly.toFixed(4),
-      totalOutflowNio: totalOutflow.toFixed(4),
-      remainingNio: remaining.toFixed(4),
+      totalFixedIncomeNio: MoneyService.toBaseNioString(totalFixedIncome),
+      totalVariableIncomeNio: MoneyService.toBaseNioString(totalVariableIncome),
+      totalIncomeNio: MoneyService.toBaseNioString(totalIncome),
+      totalExpensesNio: MoneyService.toBaseNioString(totalExpenses),
+      totalDailyExpensesNio: MoneyService.toBaseNioString(totalDailyExpenses),
+      totalGoalContributionsNio: MoneyService.toBaseNioString(totalGoalContributions),
+      plannedGoalsMonthlyNio: MoneyService.toBaseNioString(plannedGoalsMonthly),
+      totalOutflowNio: MoneyService.toBaseNioString(totalOutflow),
+      remainingNio: MoneyService.toBaseNioString(remaining),
       expensePct,
       dailyPct,
       goalsPct,
@@ -99,7 +99,7 @@ export const BudgetSummaryService = {
     };
   },
 
-  calculatePercentOfTotal(partNio: string, totalNio: string): string {
+  calculatePercentOfTotal(partNio: NioDecimalString, totalNio: NioDecimalString): string {
     const total = MoneyService.parseDecimal(totalNio);
     if (total.lessThanOrEqualTo(0)) {
       return '0';
@@ -108,7 +108,7 @@ export const BudgetSummaryService = {
     return part.div(total).times(100).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toFixed(0);
   },
 
-  resetBudget(state: BudgetState, nowIso: string = new Date().toISOString()): BudgetState {
+  resetBudget(state: BudgetState, nowIso: IsoTimestampString = toIsoTimestamp()): BudgetState {
     return {
       schemaVersion: 4,
       displayCurrency: state.displayCurrency,

@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EXCHANGE_RATE_NIO_PER_USD } from '../domain/dtos';
+import { tryParseMonthKey } from '../domain/dateUtils';
+import { DEFAULT_EXCHANGE_RATE_NIO_PER_USD, type MonthKey } from '../domain/dtos';
 import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from '../domain/enums';
 import { migrateV2OrV3ToV4 } from './legacyMigrations';
 import { sanitizeDevicePreferences, sanitizeLedgerData, sanitizeV4State } from './stateSanitizer';
+
+function mk(raw: string): MonthKey {
+  const parsed = tryParseMonthKey(raw);
+  if (!parsed) throw new Error(`Invalid test MonthKey: ${raw}`);
+  return parsed;
+}
 
 describe('stateSanitizer', () => {
   it('sanitizeDevicePreferences rejects invalid payloads and falls back safely on bad fields', () => {
@@ -107,8 +114,9 @@ describe('stateSanitizer', () => {
     expect(sanitized?.dailyExpenses).toHaveLength(1);
     expect(sanitized?.dailyExpenses[0]?.detail).toBe('Almuerzo');
     expect(Object.keys(sanitized!.monthlyFixedSnapshots)).toEqual(['2026-11']);
-    expect(sanitized?.monthlyFixedSnapshots['2026-11']?.fixedExpensesTotalNio).toBe('0.0000');
-    expect(sanitized?.monthlyFixedSnapshots['2026-11']?.fixedIncomesByCategory[IncomeCategory.SALARIO]).toEqual({
+    const novKey = mk('2026-11');
+    expect(sanitized?.monthlyFixedSnapshots[novKey]?.fixedExpensesTotalNio).toBe('0.0000');
+    expect(sanitized?.monthlyFixedSnapshots[novKey]?.fixedIncomesByCategory[IncomeCategory.SALARIO]).toEqual({
       totalNio: '1000.0000',
       count: 1,
     });

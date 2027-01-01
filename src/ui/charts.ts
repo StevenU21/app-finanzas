@@ -2,8 +2,10 @@ import Decimal from 'decimal.js';
 import type {
   CategoryBreakdownItem,
   IncomeCategoryBreakdownItem,
+  MonthKey,
   MonthlyComparisonPoint,
   MonthlyIncomeComparisonPoint,
+  NioDecimalString,
 } from '../domain/dtos';
 import { CurrencyCode } from '../domain/enums';
 import { MoneyService } from '../domain/money';
@@ -28,7 +30,7 @@ interface StackedColumnSegment {
 }
 
 interface ColumnChartSlot {
-  readonly monthKey: string;
+  readonly monthKey: MonthKey;
   readonly shortLabel: string;
   readonly total: Decimal;
   readonly segments: readonly StackedColumnSegment[];
@@ -36,7 +38,7 @@ interface ColumnChartSlot {
 
 function renderColumnChartSvg(
   slots: readonly ColumnChartSlot[],
-  selectedMonthKey: string,
+  selectedMonthKey: MonthKey,
   currency: CurrencyCode,
   rate: Decimal,
   ariaLabel: string,
@@ -122,7 +124,7 @@ function renderColumnChartSvg(
 
 function renderDonutChartSvg(
   segments: readonly { readonly value: Decimal; readonly colorHex: string }[],
-  totalNio: string,
+  totalNio: NioDecimalString,
   currency: CurrencyCode,
   rate: Decimal,
   ariaLabel: string,
@@ -167,7 +169,7 @@ function renderDonutChartSvg(
 
 export function buildMonthlyColumnChartSvg(
   series: readonly MonthlyComparisonPoint[],
-  selectedMonthKey: string,
+  selectedMonthKey: MonthKey,
   mode: 'daily' | 'combined',
   currency: CurrencyCode,
   rate: Decimal,
@@ -227,7 +229,7 @@ export function buildMonthlyColumnChartSvg(
 
 export function buildIncomeColumnChartSvg(
   series: readonly MonthlyIncomeComparisonPoint[],
-  selectedMonthKey: string,
+  selectedMonthKey: MonthKey,
   mode: 'variable' | 'combined',
   currency: CurrencyCode,
   rate: Decimal,
@@ -281,7 +283,7 @@ export function buildIncomeColumnChartSvg(
 
 export function buildCategoryDonutSvg(
   categories: readonly CategoryBreakdownItem[],
-  totalNio: string,
+  totalNio: NioDecimalString,
   currency: CurrencyCode,
   rate: Decimal,
 ): string {
@@ -294,7 +296,7 @@ export function buildCategoryDonutSvg(
 
 export function buildIncomeDonutSvg(
   categories: readonly IncomeCategoryBreakdownItem[],
-  totalNio: string,
+  totalNio: NioDecimalString,
   currency: CurrencyCode,
   rate: Decimal,
 ): string {

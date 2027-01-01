@@ -1,10 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { tryParseIsoTimestamp } from '../domain/dateUtils';
 import {
   DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
   createDefaultBudgetState,
   createDefaultDevicePreferences,
+  type IsoTimestampString,
 } from '../domain/dtos';
 import { CurrencyCode, ThemeMode } from '../domain/enums';
+
+function iso(raw: string): IsoTimestampString {
+  const parsed = tryParseIsoTimestamp(raw);
+  if (!parsed) throw new Error(`Invalid test IsoTimestampString: ${raw}`);
+  return parsed;
+}
 
 const store = new Map<string, string>();
 let failNextSet = false;
@@ -48,7 +56,7 @@ describe('PreferencesRepository', () => {
 
   it('upgrades transparently from unified v4 storage without copying ledger arrays', async () => {
     const unified = {
-      ...createDefaultBudgetState('2026-10-01T12:00:00.000Z'),
+      ...createDefaultBudgetState(iso('2026-10-01T12:00:00.000Z')),
       displayCurrency: CurrencyCode.USD,
       theme: ThemeMode.DARK,
       exchangeRateNioPerUsd: '36.62',
@@ -83,7 +91,7 @@ describe('PreferencesRepository', () => {
 
   it('migrates legacy default rate 36.62 to BCN 36.6243 only once and respects later manual edits', async () => {
     const legacyPrefs = {
-      ...createDefaultDevicePreferences('2026-10-01T12:00:00.000Z'),
+      ...createDefaultDevicePreferences(iso('2026-10-01T12:00:00.000Z')),
       exchangeRateNioPerUsd: '36.62',
     };
     store.set(PREFERENCES_STORAGE_KEY, JSON.stringify(legacyPrefs));
@@ -99,7 +107,7 @@ describe('PreferencesRepository', () => {
 
   it('does not overwrite a custom exchange rate during the one-time BCN migration', async () => {
     const customPrefs = {
-      ...createDefaultDevicePreferences('2026-10-01T12:00:00.000Z'),
+      ...createDefaultDevicePreferences(iso('2026-10-01T12:00:00.000Z')),
       exchangeRateNioPerUsd: '37.1',
     };
     store.set(PREFERENCES_STORAGE_KEY, JSON.stringify(customPrefs));
@@ -112,7 +120,7 @@ describe('PreferencesRepository', () => {
 
   it('reports write failures explicitly and keeps the save queue usable afterwards', async () => {
     const repo = new PreferencesRepository();
-    const prefs = createDefaultDevicePreferences('2026-11-10T12:00:00.000Z');
+    const prefs = createDefaultDevicePreferences(iso('2026-11-10T12:00:00.000Z'));
 
     failNextSet = true;
     const failed = await repo.save(prefs);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BudgetSummaryService } from './budgetSummaryService';
 import {
   formatShortDateTime,
   fromDateTimeLocalInputValue,
@@ -7,7 +8,19 @@ import {
   isoToLocalMonthKey,
   pad2,
   shiftMonthKey,
+  toIsoTimestamp,
+  tryParseIsoTimestamp,
+  tryParseMonthKey,
 } from './dateUtils';
+import type { MonthKey } from './dtos';
+
+function mk(raw: string): MonthKey {
+  const parsed = tryParseMonthKey(raw);
+  if (!parsed) {
+    throw new Error(`Invalid test MonthKey: ${raw}`);
+  }
+  return parsed;
+}
 
 describe('dateUtils', () => {
   it('pads single-digit numbers and preserves two-digit numbers', () => {
@@ -16,9 +29,44 @@ describe('dateUtils', () => {
     expect(pad2(12)).toBe('12');
   });
 
+  it('validates nominal constructors for IsoTimestampString and MonthKey', () => {
+    const now = new Date(2026, 10, 10, 12, 0, 0);
+    expect(toIsoTimestamp(now)).toBe(now.toISOString());
+    expect(() => toIsoTimestamp(new Date('invalid'))).toThrow(RangeError);
+
+    expect(tryParseIsoTimestamp(now.toISOString())).toBe(now.toISOString());
+    expect(tryParseIsoTimestamp('')).toBeNull();
+    expect(tryParseIsoTimestamp('not-a-date')).toBeNull();
+    expect(tryParseIsoTimestamp(123)).toBeNull();
+
+    expect(tryParseMonthKey('2026-11')).toBe('2026-11');
+    expect(tryParseMonthKey('2026-01')).toBe('2026-01');
+    expect(tryParseMonthKey('2026-13')).toBeNull();
+    expect(tryParseMonthKey('2026-1')).toBeNull();
+    expect(tryParseMonthKey('not-a-month')).toBeNull();
+    expect(tryParseMonthKey(null)).toBeNull();
+  });
+
+  it('enforces nominal separation of IsoTimestampString, MonthKey, and NioDecimalString at compile time', () => {
+    const validIso = toIsoTimestamp(new Date(2026, 10, 10, 12, 0, 0));
+    const validMonth = mk('2026-11');
+
+    // Never invoked at runtime; tsc verifies every @ts-expect-error actually fails typechecking.
+    const compileTimeTypeGuards = () => {
+      // @ts-expect-error IsoTimestampString cannot be passed where MonthKey is expected
+      shiftMonthKey(validIso, 1);
+      // @ts-expect-error MonthKey cannot be passed where NioDecimalString is expected
+      BudgetSummaryService.calculatePercentOfTotal(validMonth, validMonth);
+      // @ts-expect-error Raw string cannot be passed where MonthKey is expected
+      shiftMonthKey('2026-11', 1);
+    };
+
+    expect(typeof compileTimeTypeGuards).toBe('function');
+  });
+
   it('parses valid ISO strings to local month key and day, returning null for corrupt inputs', () => {
     const localDate = new Date(2026, 10, 9, 14, 30, 0);
-    const iso = localDate.toISOString();
+    const iso = toIsoTimestamp(localDate);
 
     expect(isoToLocalMonthKey(iso)).toBe('2026-11');
     expect(isoToLocalDayOfMonth(iso)).toBe(9);
@@ -30,37 +78,37 @@ describe('dateUtils', () => {
   });
 
   it('shifts month keys cleanly across year boundaries and February without day-31 overflow', () => {
-    expect(shiftMonthKey('2026-12', 1)).toBe('2027-01');
-    expect(shiftMonthKey('2026-01', -1)).toBe('2025-12');
-    expect(shiftMonthKey('2024-01', 1)).toBe('2024-02');
-    expect(shiftMonthKey('2026-03', -1)).toBe('2026-02');
+    expect(shiftMonthKey(mk('2026-12'), 1)).toBe('2027-01');
+    expect(shiftMonthKey(mk('2026-01'), -1)).toBe('2025-12');
+    expect(shiftMonthKey(mk('2024-01'), 1)).toBe('2024-02');
+    expect(shiftMonthKey(mk('2026-03'), -1)).toBe('2026-02');
   });
 
   it('computes elapsed days accurately for past, leap-year, current, and future months', () => {
     const now = new Date(2026, 10, 15, 12, 0, 0);
 
-    expect(getDaysElapsedInMonth('2024-02', now)).toBe(29);
-    expect(getDaysElapsedInMonth('2026-02', now)).toBe(28);
-    expect(getDaysElapsedInMonth('2026-04', now)).toBe(30);
-    expect(getDaysElapsedInMonth('2026-10', now)).toBe(31);
-    expect(getDaysElapsedInMonth('2026-11', now)).toBe(15);
-    expect(getDaysElapsedInMonth('2026-12', now)).toBe(0);
+    expect(getDaysElapsedInMonth(mk('2024-02'), now)).toBe(29);
+    expect(getDaysElapsedInMonth(mk('2026-02'), now)).toBe(28);
+    expect(getDaysElapsedInMonth(mk('2026-04'), now)).toBe(30);
+    expect(getDaysElapsedInMonth(mk('2026-10'), now)).toBe(31);
+    expect(getDaysElapsedInMonth(mk('2026-11'), now)).toBe(15);
+    expect(getDaysElapsedInMonth(mk('2026-12'), now)).toBe(0);
   });
 
   it('converts datetime-local input values safely with explicit fallback', () => {
     const fallbackNow = new Date(2026, 10, 10, 8, 15, 0);
     const localInput = '2026-11-05T09:07';
-    const expectedIso = new Date(localInput).toISOString();
+    const expectedIso = toIsoTimestamp(new Date(localInput));
 
     expect(fromDateTimeLocalInputValue(localInput, fallbackNow)).toBe(expectedIso);
-    expect(fromDateTimeLocalInputValue('', fallbackNow)).toBe(fallbackNow.toISOString());
-    expect(fromDateTimeLocalInputValue('   ', fallbackNow)).toBe(fallbackNow.toISOString());
-    expect(fromDateTimeLocalInputValue('not-valid', fallbackNow)).toBe(fallbackNow.toISOString());
+    expect(fromDateTimeLocalInputValue('', fallbackNow)).toBe(toIsoTimestamp(fallbackNow));
+    expect(fromDateTimeLocalInputValue('   ', fallbackNow)).toBe(toIsoTimestamp(fallbackNow));
+    expect(fromDateTimeLocalInputValue('not-valid', fallbackNow)).toBe(toIsoTimestamp(fallbackNow));
   });
 
   it('formats short local date-time labels and handles corrupt ISO values', () => {
     const localDate = new Date(2026, 0, 5, 8, 4, 0);
-    expect(formatShortDateTime(localDate.toISOString())).toBe('5 Ene · 08:04');
+    expect(formatShortDateTime(toIsoTimestamp(localDate))).toBe('5 Ene · 08:04');
     expect(formatShortDateTime('not-a-date')).toBe('--');
   });
 });

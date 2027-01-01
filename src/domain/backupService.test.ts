@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { BackupService } from './backupService';
 import { BudgetSummaryService } from './budgetSummaryService';
-import { createDefaultBudgetState } from './dtos';
+import { tryParseIsoTimestamp } from './dateUtils';
+import { createDefaultBudgetState, type IsoTimestampString } from './dtos';
 import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
 import { ExpenseService } from './expenseService';
 import { GoalService } from './goalService';
 import { IncomeService } from './incomeService';
 import { PreferencesService } from './preferencesService';
+
+function iso(raw: string): IsoTimestampString {
+  const parsed = tryParseIsoTimestamp(raw);
+  if (!parsed) throw new Error(`Invalid test IsoTimestampString: ${raw}`);
+  return parsed;
+}
 
 function unwrap<T>(result: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string }): T {
   expect(result.ok).toBe(true);
@@ -18,7 +25,7 @@ function unwrap<T>(result: { readonly ok: true; readonly value: T } | { readonly
 
 describe('BackupService', () => {
   it('round-trips a full v4 backup preserving exact decimal amounts, currency, and contributions', () => {
-    const nowIso = '2026-12-27T18:00:00.000Z';
+    const nowIso = iso('2026-12-27T18:00:00.000Z');
     let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
     state = unwrap(
       IncomeService.addFixedIncome(
@@ -196,7 +203,7 @@ describe('BackupService', () => {
   });
 
   it('preserves local device theme when importing a backup without altering accounting data', () => {
-    const nowIso = '2026-12-27T18:00:00.000Z';
+    const nowIso = iso('2026-12-27T18:00:00.000Z');
     let imported = createDefaultBudgetState(nowIso);
     imported = PreferencesService.setCurrency(imported, CurrencyCode.USD);
     imported = PreferencesService.setTheme(imported, ThemeMode.DARK);

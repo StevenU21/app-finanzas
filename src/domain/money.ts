@@ -76,11 +76,11 @@ export const MoneyService = {
   },
 
   toBaseNioString(value: Decimal): NioDecimalString {
-    return value.toFixed(BASE_DECIMALS);
+    return value.toFixed(BASE_DECIMALS) as NioDecimalString;
   },
 
   toNonNegativeNioString(raw: string | number | null | undefined): NioDecimalString {
-    return this.toNonNegativeDecimal(raw).toFixed(BASE_DECIMALS);
+    return this.toNonNegativeDecimal(raw).toFixed(BASE_DECIMALS) as NioDecimalString;
   },
 
   sumNonNegative<T>(items: readonly T[], selector: (item: T) => string): Decimal {

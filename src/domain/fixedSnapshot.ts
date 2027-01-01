@@ -1,15 +1,21 @@
 import Decimal from 'decimal.js';
-import { isoToLocalMonthKey, toLocalMonthKey } from './dateUtils';
-import type { BudgetState, MonthlyFixedCategorySnapshot, MonthlyFixedSnapshot } from './dtos';
+import { isoToLocalMonthKey, toIsoTimestamp, toLocalMonthKey } from './dateUtils';
+import type {
+  BudgetState,
+  IsoTimestampString,
+  MonthKey,
+  MonthlyFixedCategorySnapshot,
+  MonthlyFixedSnapshot,
+} from './dtos';
 import type { IncomeCategory } from './enums';
 import { MoneyService } from './money';
 
-export function isFixedItemActiveInMonth(createdAtIso: string, monthKey: string): boolean {
+export function isFixedItemActiveInMonth(createdAtIso: IsoTimestampString, monthKey: MonthKey): boolean {
   const createdMonthKey = isoToLocalMonthKey(createdAtIso);
   return createdMonthKey !== null && createdMonthKey <= monthKey;
 }
 
-function buildMonthFixedSnapshot(state: BudgetState, capturedAtIso: string): MonthlyFixedSnapshot {
+function buildMonthFixedSnapshot(state: BudgetState, capturedAtIso: IsoTimestampString): MonthlyFixedSnapshot {
   const fixedExpensesTotalDec = MoneyService.sumNonNegative(state.expenses, (item) => item.amountNio);
 
   let fixedIncomesTotalDec = new Decimal(0);
@@ -30,14 +36,14 @@ function buildMonthFixedSnapshot(state: BudgetState, capturedAtIso: string): Mon
   const fixedIncomesByCategory: Partial<Record<IncomeCategory, MonthlyFixedCategorySnapshot>> = {};
   for (const [cat, entry] of byCategoryAcc.entries()) {
     fixedIncomesByCategory[cat] = {
-      totalNio: entry.total.toFixed(4),
+      totalNio: MoneyService.toBaseNioString(entry.total),
       count: entry.count,
     };
   }
 
   return {
-    fixedExpensesTotalNio: fixedExpensesTotalDec.toFixed(4),
-    fixedIncomesTotalNio: fixedIncomesTotalDec.toFixed(4),
+    fixedExpensesTotalNio: MoneyService.toBaseNioString(fixedExpensesTotalDec),
+    fixedIncomesTotalNio: MoneyService.toBaseNioString(fixedIncomesTotalDec),
     fixedIncomesByCategory,
     capturedAt: capturedAtIso,
   };
@@ -64,7 +70,7 @@ function snapshotsHaveSameTotals(a: MonthlyFixedSnapshot, b: MonthlyFixedSnapsho
 
 export function captureMonthFixedSnapshot(state: BudgetState, now: Date = new Date()): BudgetState {
   const monthKey = toLocalMonthKey(now);
-  const nextSnapshot = buildMonthFixedSnapshot(state, now.toISOString());
+  const nextSnapshot = buildMonthFixedSnapshot(state, toIsoTimestamp(now));
   const existing = state.monthlyFixedSnapshots[monthKey];
   if (existing && snapshotsHaveSameTotals(existing, nextSnapshot)) {
     return state;

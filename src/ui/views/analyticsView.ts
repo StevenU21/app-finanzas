@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import { AnalyticsService } from '../../domain/analyticsService';
 import { CATEGORY_META_MAP } from '../../domain/categories';
-import { formatMonthLabel, toLocalMonthKey } from '../../domain/dateUtils';
+import { formatMonthLabel, toLocalMonthKey, tryParseMonthKey } from '../../domain/dateUtils';
 import type { IncomeDashboardData, MonthDashboardData } from '../../domain/dtos';
 import { AnalyticsMode, CurrencyCode, TabId } from '../../domain/enums';
 import { INCOME_CATEGORY_META_MAP } from '../../domain/incomeCategories';
@@ -539,7 +539,7 @@ export class AnalyticsView implements AppView {
         renderIcons();
         return true;
       case 'select-analytics-month': {
-        const monthKey = el.dataset.month;
+        const monthKey = tryParseMonthKey(el.dataset.month);
         if (monthKey) {
           ctx.setSelectedMonthKey(monthKey);
           ctx.markViewsDirty([TabId.INGRESOS, TabId.GASTOS, TabId.ANALISIS]);

@@ -1,21 +1,29 @@
 import Decimal from 'decimal.js';
-import { MONTH_NAMES_SHORT } from './dateUtils';
-import type { BudgetState, CreateGoalDto, GoalContribution, GoalItem, GoalTimeline } from './dtos';
+import { MONTH_NAMES_SHORT, toIsoTimestamp } from './dateUtils';
+import type {
+  BudgetState,
+  CreateGoalDto,
+  GoalContribution,
+  GoalItem,
+  GoalTimeline,
+  IsoTimestampString,
+  NioDecimalString,
+} from './dtos';
 import { MoneyService } from './money';
 import { createDomainId, fail, formatOriginDecimal, ok, type DomainResult } from './result';
 
 export interface AddContributionResult {
   readonly state: BudgetState;
   readonly goalName: string;
-  readonly addedNio: string;
+  readonly addedNio: NioDecimalString;
   readonly completed: boolean;
 }
 
 export const GoalService = {
   calculateGoalTime(
-    targetNio: string,
-    monthlyNio: string,
-    savedNio = '0',
+    targetNio: NioDecimalString,
+    monthlyNio: NioDecimalString,
+    savedNio: NioDecimalString = MoneyService.toBaseNioString(new Decimal(0)),
     now: Date = new Date(),
   ): GoalTimeline {
     const target = MoneyService.toNonNegativeDecimal(targetNio);
@@ -89,7 +97,7 @@ export const GoalService = {
   addGoal(
     state: BudgetState,
     dto: CreateGoalDto,
-    nowIso: string = new Date().toISOString(),
+    nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<BudgetState> {
     const trimmedName = dto.name.trim();
     if (!trimmedName) {
@@ -113,12 +121,12 @@ export const GoalService = {
     const rawSavedNioDec = MoneyService.parseDecimal(
       MoneyService.toBaseNio(savedDisplay, state.displayCurrency, rate),
     );
-    const cappedSavedNio = Decimal.min(rawSavedNioDec, targetNioDec).toFixed(4);
+    const cappedSavedNio = MoneyService.toBaseNioString(Decimal.min(rawSavedNioDec, targetNioDec));
 
     const newGoal: GoalItem = {
       id: createDomainId('goal'),
       name: trimmedName,
-      targetNio: targetNioDec.toFixed(4),
+      targetNio: MoneyService.toBaseNioString(targetNioDec),
       monthlyNio,
       savedNio: cappedSavedNio,
       contributions: [],
@@ -141,7 +149,7 @@ export const GoalService = {
     state: BudgetState,
     id: string,
     monthlyDisplay: string,
-    nowIso: string = new Date().toISOString(),
+    nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<BudgetState> {
     const parsed = MoneyService.tryParseNonNegative(monthlyDisplay);
     if (!parsed) {
@@ -172,7 +180,7 @@ export const GoalService = {
   addMonthSavingToGoal(
     state: BudgetState,
     id: string,
-    nowIso: string = new Date().toISOString(),
+    nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<AddContributionResult> {
     const targetGoal = state.goals.find((g) => g.id === id);
     if (!targetGoal) {
@@ -195,9 +203,12 @@ export const GoalService = {
     const nextSaved = saved.plus(added);
     const completed = nextSaved.greaterThanOrEqualTo(target);
 
+    const addedNio = MoneyService.toBaseNioString(added);
+    const nextSavedNio = MoneyService.toBaseNioString(nextSaved);
+
     const contribution: GoalContribution = {
       id: createDomainId('contrib'),
-      amountNio: added.toFixed(4),
+      amountNio: addedNio,
       createdAt: nowIso,
     };
 
@@ -207,7 +218,7 @@ export const GoalService = {
         g.id === id
           ? {
               ...g,
-              savedNio: nextSaved.toFixed(4),
+              savedNio: nextSavedNio,
               contributions: [...g.contributions, contribution],
               updatedAt: nowIso,
             }
@@ -219,12 +230,12 @@ export const GoalService = {
     return ok({
       state: nextState,
       goalName: targetGoal.name,
-      addedNio: added.toFixed(4),
+      addedNio,
       completed,
     });
   },
 
-  deleteGoal(state: BudgetState, id: string, nowIso: string = new Date().toISOString()): BudgetState {
+  deleteGoal(state: BudgetState, id: string, nowIso: IsoTimestampString = toIsoTimestamp()): BudgetState {
     return {
       ...state,
       goals: state.goals.filter((g) => g.id !== id),

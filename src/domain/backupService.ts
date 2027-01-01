@@ -1,13 +1,13 @@
 import { migrateV2OrV3ToV4 } from '../storage/legacyMigrations';
 import { sanitizeV4State } from '../storage/stateSanitizer';
-import { pad2 } from './dateUtils';
-import type { BudgetState } from './dtos';
+import { pad2, toIsoTimestamp, tryParseIsoTimestamp } from './dateUtils';
+import type { BudgetState, IsoTimestampString } from './dtos';
 import { CurrencyCode, type ThemeMode } from './enums';
 
 export interface FinanzaMetaBackupEnvelope {
   readonly app: 'FinanzaMeta';
   readonly backupVersion: 1;
-  readonly exportedAt: string;
+  readonly exportedAt: IsoTimestampString;
   readonly data: BudgetState;
 }
 
@@ -41,7 +41,7 @@ export type BackupParseResult =
 export const BackupService = {
   createBackupEnvelope(
     state: BudgetState,
-    nowIso: string = new Date().toISOString(),
+    nowIso: IsoTimestampString = toIsoTimestamp(),
   ): FinanzaMetaBackupEnvelope {
     return {
       app: 'FinanzaMeta',
@@ -51,7 +51,7 @@ export const BackupService = {
     };
   },
 
-  serializeBackup(state: BudgetState, nowIso: string = new Date().toISOString()): string {
+  serializeBackup(state: BudgetState, nowIso: IsoTimestampString = toIsoTimestamp()): string {
     return JSON.stringify(this.createBackupEnvelope(state, nowIso), null, 2);
   },
 
@@ -103,9 +103,7 @@ export const BackupService = {
     let candidateState: unknown = null;
 
     if (record.app === 'FinanzaMeta' && 'data' in record) {
-      exportedAt = typeof record.exportedAt === 'string' && record.exportedAt.trim().length > 0
-        ? record.exportedAt
-        : null;
+      exportedAt = tryParseIsoTimestamp(record.exportedAt);
       candidateState = record.data;
     } else if (
       record.schemaVersion === 4 ||

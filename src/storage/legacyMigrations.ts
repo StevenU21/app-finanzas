@@ -1,4 +1,5 @@
-import type { BudgetState, FixedIncomeItem } from '../domain/dtos';
+import { toIsoTimestamp } from '../domain/dateUtils';
+import type { BudgetState, FixedIncomeItem, IsoTimestampString } from '../domain/dtos';
 import { IncomeCategory } from '../domain/enums';
 import { MoneyService } from '../domain/money';
 import {
@@ -8,7 +9,7 @@ import {
   sanitizeGoals,
 } from './stateSanitizer';
 
-function scalarIncomeToFixedIncomes(rawIncome: unknown, nowIso: string): FixedIncomeItem[] {
+function scalarIncomeToFixedIncomes(rawIncome: unknown, nowIso: IsoTimestampString): FixedIncomeItem[] {
   const incomeDec = MoneyService.toNonNegativeDecimal(
     typeof rawIncome === 'string' || typeof rawIncome === 'number' ? rawIncome : 0,
   );
@@ -37,7 +38,7 @@ export function migrateV2OrV3ToV4(raw: unknown): BudgetState | null {
     return null;
   }
 
-  const nowIso = new Date().toISOString();
+  const nowIso = toIsoTimestamp();
   const meta = sanitizeCommonMeta(data, nowIso);
 
   return {

@@ -1,4 +1,5 @@
 import { formatMonthLabel } from '../domain/dateUtils';
+import type { MonthKey } from '../domain/dtos';
 
 export function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -43,8 +44,8 @@ export function setActiveAttr(
 
 export function updateReturnToCurrentMonthButton(
   buttonId: string,
-  selectedMonthKey: string,
-  currentMonthKey: string,
+  selectedMonthKey: MonthKey,
+  currentMonthKey: MonthKey,
 ): void {
   const btn = byId(buttonId);
   if (selectedMonthKey === currentMonthKey) {
