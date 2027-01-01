@@ -21,7 +21,7 @@ export function renderBackupCurrentSummaryHtml(counts: StateSummaryCounts): stri
   return items
     .map(
       (item) => `
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${item.cls}">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold ${item.cls}">
           <span>${escapeHtml(item.label)}:</span>
           <strong class="tabular-nums">${item.value}</strong>
         </span>
@@ -41,35 +41,35 @@ export function renderBackupImportPreviewHtml(preview: BackupPreview, sourceName
             <i data-lucide="shield-check" class="w-4 h-4 shrink-0"></i>
             <span>Respaldo válido listo para importar</span>
           </p>
-          <p class="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5">${escapeHtml(sourceName)} · Exportado: ${escapeHtml(exportedLabel)}</p>
+          <p class="text-xs text-slate-600 dark:text-slate-400 truncate mt-0.5">${escapeHtml(sourceName)} · Exportado: ${escapeHtml(exportedLabel)}</p>
         </div>
-        <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-300 shrink-0">
+        <span class="text-xs font-bold px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-300 shrink-0">
           ${escapeHtml(preview.displayCurrency)} · C$ ${escapeHtml(preview.exchangeRateNioPerUsd)}
         </span>
       </div>
-      <div class="grid grid-cols-3 gap-1.5 text-[11px]">
+      <div class="grid grid-cols-3 gap-1.5 text-xs">
         <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
-          <span class="text-slate-400 block text-[10px]">Ing. fijos</span>
+          <span class="text-slate-400 block text-xs">Ing. fijos</span>
           <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.fixedIncomes}</strong>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
-          <span class="text-slate-400 block text-[10px]">Ing. var.</span>
+          <span class="text-slate-400 block text-xs">Ing. var.</span>
           <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.variableIncomes}</strong>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
-          <span class="text-slate-400 block text-[10px]">Gastos fijos</span>
+          <span class="text-slate-400 block text-xs">Gastos fijos</span>
           <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.fixedExpenses}</strong>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
-          <span class="text-slate-400 block text-[10px]">Gastos diarios</span>
+          <span class="text-slate-400 block text-xs">Gastos diarios</span>
           <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.dailyExpenses}</strong>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
-          <span class="text-slate-400 block text-[10px]">Metas</span>
+          <span class="text-slate-400 block text-xs">Metas</span>
           <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.goals}</strong>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
-          <span class="text-slate-400 block text-[10px]">Abonos</span>
+          <span class="text-slate-400 block text-xs">Abonos</span>
           <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.totalContributions}</strong>
         </div>
       </div>

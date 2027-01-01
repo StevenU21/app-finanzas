@@ -106,8 +106,8 @@ function renderColumnChartSvg(
           <rect x="${(padX + slotWidth * index).toFixed(1)}" y="0" width="${slotWidth.toFixed(1)}" height="${height}" fill="transparent" />
           ${isSelected ? `<rect x="${(barX - 4).toFixed(1)}" y="${padTop - 4}" width="${(barWidth + 8).toFixed(1)}" height="${chartHeight + 8}" rx="8" fill="var(--chart-highlight)" />` : ''}
           ${barsSvg}
-          <text x="${centerX.toFixed(1)}" y="${valueY.toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="${isSelected ? '800' : '600'}" fill="${valueColor}">${escapeHtml(valueLabel)}</text>
-          <text x="${centerX.toFixed(1)}" y="${(height - 12).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="${monthLabelWeight}" fill="${monthLabelColor}">${escapeHtml(slot.shortLabel)}</text>
+          <text x="${centerX.toFixed(1)}" y="${valueY.toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="${isSelected ? '800' : '600'}" fill="${valueColor}">${escapeHtml(valueLabel)}</text>
+          <text x="${centerX.toFixed(1)}" y="${(height - 12).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="${monthLabelWeight}" fill="${monthLabelColor}">${escapeHtml(slot.shortLabel)}</text>
         </g>
       `;
     })
@@ -161,8 +161,8 @@ function renderDonutChartSvg(
     <svg viewBox="0 0 ${size} ${size}" class="w-32 h-32 shrink-0 select-none" role="img" aria-label="${escapeHtml(ariaLabel)}">
       <circle cx="${cx}" cy="${cy}" r="${radius}" fill="transparent" stroke="var(--chart-donut-track)" stroke-width="${strokeWidth}" />
       ${segmentsSvg}
-      <text x="${cx}" y="${cy - 6}" text-anchor="middle" font-size="9" font-weight="600" fill="var(--chart-text-muted)">TOTAL MES</text>
-      <text x="${cx}" y="${cy + 10}" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--chart-text-strong)">${escapeHtml(centerAmount)}</text>
+      <text x="${cx}" y="${cy - 6}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--chart-text-muted)">TOTAL MES</text>
+      <text x="${cx}" y="${cy + 10}" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--chart-text-strong)">${escapeHtml(centerAmount)}</text>
     </svg>
   `;
 }

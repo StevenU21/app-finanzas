@@ -109,6 +109,34 @@ export function formatShortDateTime(iso: string): string {
   return `${day} ${month} · ${hours}:${minutes}`;
 }
 
+export function formatDateGroupLabel(iso: string, now: Date = new Date()): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return 'Sin fecha';
+  }
+
+  const isSameDay = (a: Date, b: Date): boolean =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+
+  if (isSameDay(parsed, now)) {
+    return 'Hoy';
+  }
+
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (isSameDay(parsed, yesterday)) {
+    return 'Ayer';
+  }
+
+  const day = parsed.getDate();
+  const month = MONTH_NAMES_SHORT[parsed.getMonth()] ?? 'Ene';
+  if (parsed.getFullYear() === now.getFullYear()) {
+    return `${day} ${month}`;
+  }
+  return `${day} ${month} ${parsed.getFullYear()}`;
+}
+
 export function formatQuickDateChipLabel(dateTimeLocalValue: string, now: Date = new Date()): string {
   const trimmed = dateTimeLocalValue.trim();
   const candidate = trimmed ? new Date(trimmed) : now;

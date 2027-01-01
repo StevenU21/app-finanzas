@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BudgetSummaryService } from './budgetSummaryService';
 import {
+  formatDateGroupLabel,
   formatQuickDateChipLabel,
   formatShortDateTime,
   fromDateTimeLocalInputValue,
@@ -120,5 +121,14 @@ describe('dateUtils', () => {
     expect(formatQuickDateChipLabel('2026-11-10T08:00', now)).toBe('10 Nov · 08:00');
     expect(formatQuickDateChipLabel('', now)).toBe('Hoy · 14:30');
     expect(formatQuickDateChipLabel('not-a-date', now)).toBe('Hoy · 14:30');
+  });
+
+  it('formats date group labels as Hoy, Ayer, same-year date, cross-year date, or fallback', () => {
+    const now = new Date(2026, 10, 15, 14, 30, 0);
+    expect(formatDateGroupLabel(toIsoTimestamp(new Date(2026, 10, 15, 8, 0, 0)), now)).toBe('Hoy');
+    expect(formatDateGroupLabel(toIsoTimestamp(new Date(2026, 10, 14, 22, 15, 0)), now)).toBe('Ayer');
+    expect(formatDateGroupLabel(toIsoTimestamp(new Date(2026, 10, 12, 12, 0, 0)), now)).toBe('12 Nov');
+    expect(formatDateGroupLabel(toIsoTimestamp(new Date(2025, 11, 31, 20, 0, 0)), now)).toBe('31 Dic 2025');
+    expect(formatDateGroupLabel('not-a-date', now)).toBe('Sin fecha');
   });
 });

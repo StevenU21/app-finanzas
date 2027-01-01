@@ -20,9 +20,18 @@ const TAB_TITLES: Record<TabId, string> = {
   [TabId.CONFIGURACION]: 'Configuración',
 };
 
+const TAB_SUBTITLES: Record<TabId, (currentMonthLabel: string) => string> = {
+  [TabId.RESUMEN]: (month) => `Resumen de ${month}`,
+  [TabId.INGRESOS]: () => 'Entradas fijas y variables',
+  [TabId.GASTOS]: () => 'Gastos diarios y compromisos fijos',
+  [TabId.ANALISIS]: () => 'Evolución y distribución mensual',
+  [TabId.METAS]: () => 'Planes de ahorro y abonos',
+  [TabId.CONFIGURACION]: () => 'Preferencias y respaldos locales',
+};
+
 export class NavigationManager {
   private activeTab: TabId = TabId.RESUMEN;
-  private tabHistory: TabId[] = [TabId.RESUMEN];
+  private previousRootTab: TabId = TabId.RESUMEN;
 
   constructor(private readonly onTabActivated: (tab: TabId) => void) {}
 
@@ -43,7 +52,7 @@ export class NavigationManager {
     title.textContent = tabName === TabId.RESUMEN && isDesktop ? 'Panel Principal' : TAB_TITLES[tabName];
 
     if (subtitle) {
-      subtitle.textContent = `Resumen de ${currentMonthLabel}`;
+      subtitle.textContent = TAB_SUBTITLES[tabName](currentMonthLabel);
     }
 
     document.querySelectorAll<HTMLElement>('[data-current-month-label]').forEach((el) => {
@@ -51,29 +60,27 @@ export class NavigationManager {
     });
   }
 
-  syncNavigationUI(tabName: TabId = this.activeTab, animClass?: string): void {
+  syncNavigationUI(tabName: TabId = this.activeTab, animate = false): void {
     const backBtn = byId('btn-back');
     const logo = byId('app-logo');
+    const isSecondaryView = tabName === TabId.CONFIGURACION;
 
     this.updateHeaderTitle(tabName);
-    if (tabName === TabId.RESUMEN) {
-      backBtn.classList.add('hidden');
-      logo.classList.remove('hidden');
-      this.tabHistory = [TabId.RESUMEN];
-    } else {
-      backBtn.classList.remove('hidden');
-      logo.classList.add('hidden');
-    }
+    // Root tabs in the bottom bar are parallel destinations (no back arrow);
+    // only the secondary Settings screen displays the back arrow.
+    backBtn.classList.toggle('hidden', !isSecondaryView);
+    backBtn.classList.toggle('flex', isSecondaryView);
+    logo.classList.toggle('hidden', isSecondaryView);
 
     setActiveAttr(
       document.getElementById('btn-header-settings'),
-      tabName === TabId.CONFIGURACION,
+      isSecondaryView,
       'aria-current',
     );
 
     const fab = document.getElementById('btn-mobile-fab');
     if (fab) {
-      if (tabName === TabId.CONFIGURACION) {
+      if (isSecondaryView) {
         fab.classList.add('hidden');
       } else {
         const isIncomeTab = tabName === TabId.INGRESOS;
@@ -91,12 +98,12 @@ export class NavigationManager {
       const section = byId(`view-${tab}`);
       const isActive = tab === tabName;
 
-      section.classList.remove('animate-slide-right', 'animate-slide-left');
+      section.classList.remove('animate-view-fade');
       section.classList.toggle('hidden', !isActive);
 
-      if (isActive && animClass) {
+      if (isActive && animate) {
         void section.offsetWidth;
-        section.classList.add(animClass);
+        section.classList.add('animate-view-fade');
       }
 
       setActiveAttr(document.getElementById(`nav-${tab}`), isActive, 'aria-current');
@@ -104,22 +111,20 @@ export class NavigationManager {
     });
   }
 
-  switchTab(tabName: TabId, isGoingBack = false): boolean {
+  switchTab(tabName: TabId): boolean {
     if (this.activeTab === tabName) {
       return false;
     }
 
-    const prevIndex = TAB_ORDER.indexOf(this.activeTab);
-    const nextIndex = TAB_ORDER.indexOf(tabName);
-    const animClass = nextIndex >= prevIndex ? 'animate-slide-right' : 'animate-slide-left';
-
-    if (!isGoingBack) {
-      this.tabHistory.push(tabName);
+    if (tabName === TabId.CONFIGURACION && this.activeTab !== TabId.CONFIGURACION) {
+      this.previousRootTab = this.activeTab;
+    } else if (tabName !== TabId.CONFIGURACION) {
+      this.previousRootTab = tabName;
     }
 
     this.activeTab = tabName;
     this.onTabActivated(tabName);
-    this.syncNavigationUI(tabName, animClass);
+    this.syncNavigationUI(tabName, true);
 
     const mainEl = document.querySelector('main');
     mainEl?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -127,18 +132,20 @@ export class NavigationManager {
   }
 
   goBack(): void {
-    if (this.tabHistory.length > 1) {
-      this.tabHistory.pop();
-      const previousTab = this.tabHistory[this.tabHistory.length - 1] ?? TabId.RESUMEN;
-      this.switchTab(previousTab, true);
-    } else {
-      this.switchTab(TabId.RESUMEN, true);
+    if (this.activeTab === TabId.CONFIGURACION) {
+      this.switchTab(this.previousRootTab);
+    } else if (this.activeTab !== TabId.RESUMEN) {
+      this.switchTab(TabId.RESUMEN);
     }
   }
 
   handleHardwareBack(): boolean {
-    if (this.activeTab !== TabId.RESUMEN) {
+    if (this.activeTab === TabId.CONFIGURACION) {
       this.goBack();
+      return true;
+    }
+    if (this.activeTab !== TabId.RESUMEN) {
+      this.switchTab(TabId.RESUMEN);
       return true;
     }
     return false;

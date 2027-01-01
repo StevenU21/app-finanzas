@@ -104,6 +104,7 @@ export class AppController {
       openModal: (modalId: ModalId) => this.modals.open(modalId),
       closeModal: (modalId: ModalId) => this.modals.close(modalId),
       showToast: (message: string, isError = false) => this.toast.show(message, isError),
+      showUndoToast: (message: string, onUndo: () => void) => this.toast.show(message, false, onUndo),
       refreshShell: (summary?: BudgetSummary) => this.refreshShell(summary),
       markViewsDirty: (tabs?: readonly TabId[]) => this.markViewsDirty(tabs),
       renderActiveView: (summary?: BudgetSummary) => this.renderActiveView(summary),
@@ -274,23 +275,27 @@ export class AppController {
       currentMonthKey,
     ).length;
 
-    const incomesBadgeText = String(this.state.fixedIncomes.length + currentMonthVarIncomeCount);
-    const expensesBadgeText = String(this.state.expenses.length + currentMonthDailyCount);
-    const goalsBadgeText = String(this.state.goals.length);
+    const incomesCount = this.state.fixedIncomes.length + currentMonthVarIncomeCount;
+    const expensesCount = this.state.expenses.length + currentMonthDailyCount;
+    const goalsCount = this.state.goals.length;
 
-    document.querySelectorAll<HTMLElement>('[data-badge="incomes"]').forEach((el) => {
-      el.textContent = incomesBadgeText;
-    });
-    document.querySelectorAll<HTMLElement>('[data-badge="expenses"]').forEach((el) => {
-      el.textContent = expensesBadgeText;
-    });
-    document.querySelectorAll<HTMLElement>('[data-badge="goals"]').forEach((el) => {
-      el.textContent = goalsBadgeText;
-    });
+    const applyCountBadge = (selector: string, count: number) => {
+      document.querySelectorAll<HTMLElement>(selector).forEach((el) => {
+        el.textContent = String(count);
+        el.classList.toggle('hidden', count === 0);
+      });
+    };
+
+    applyCountBadge('[data-badge="incomes"]', incomesCount);
+    applyCountBadge('[data-badge="expenses"]', expensesCount);
+    applyCountBadge('[data-badge="goals"]', goalsCount);
   }
 
   private handleGlobalAction(action: string, el: HTMLElement): boolean {
     switch (action) {
+      case 'toast-undo':
+        this.toast.triggerUndo();
+        return true;
       case 'go-back':
         this.navigation.goBack();
         return true;
@@ -484,8 +489,16 @@ export class AppController {
     );
 
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && this.modals.hasOpenModals()) {
-        this.modals.closeTopmost();
+      if (this.modals.hasOpenModals()) {
+        this.modals.handleKeydown(event);
+        return;
+      }
+      if (event.key === 'Enter') {
+        const target = event.target as HTMLElement | null;
+        if (target instanceof HTMLInputElement && target.dataset.action?.startsWith('update-')) {
+          event.preventDefault();
+          target.blur();
+        }
       }
     });
 

@@ -6,10 +6,18 @@ import { CurrencyCode, ExpenseCategory, IncomeCategory } from '../../domain/enum
 import { MoneyService } from '../../domain/money';
 import { resolveOptionalDetail } from '../dom';
 import { renderExpenseAnalyticsDashboardHtml } from './analyticsView';
-import { renderExpenseCategoryPickerGridHtml } from './expensesView';
+import {
+  renderDailyExpensesListHtml,
+  renderExpenseCategoryPickerGridHtml,
+  renderFixedExpensesListHtml,
+} from './expensesView';
 import { renderGoalsListHtml } from './goalsView';
 import { renderHomeNextGoalHtml, renderHomeRecentActivityHtml } from './homeView';
-import { renderIncomeCategoryPickerGridHtml } from './incomesView';
+import {
+  renderFixedIncomesListHtml,
+  renderIncomeCategoryPickerGridHtml,
+  renderVariableIncomesListHtml,
+} from './incomesView';
 import { renderBackupCurrentSummaryHtml } from './settingsView';
 
 function mk(raw: string): MonthKey {
@@ -149,5 +157,104 @@ describe('Pure View Renderers', () => {
     });
     expect(goalHtml).not.toContain('<script>');
     expect(goalHtml).toContain('&lt;script&gt;xss()&lt;/script&gt;');
+  });
+
+  it('groups daily expenses and variable incomes by date and uses tap-to-edit on fixed lists and goals', () => {
+    const dailyHtml = renderDailyExpensesListHtml(
+      [
+        {
+          id: 'd1',
+          detail: 'Café',
+          categoryLabel: 'Alimentación',
+          categoryIcon: 'utensils',
+          badgeClass: 'bg-orange-50',
+          formattedAmount: 'C$ 85',
+          formattedDate: '15 Nov · 09:00',
+          dateGroup: 'Hoy',
+        },
+        {
+          id: 'd2',
+          detail: 'Almuerzo',
+          categoryLabel: 'Alimentación',
+          categoryIcon: 'utensils',
+          badgeClass: 'bg-orange-50',
+          formattedAmount: 'C$ 220',
+          formattedDate: '14 Nov · 12:30',
+          dateGroup: 'Ayer',
+        },
+      ],
+      'en este mes',
+    );
+    expect(dailyHtml).toContain('>Hoy<');
+    expect(dailyHtml).toContain('>Ayer<');
+    expect(dailyHtml).toContain('divide-y');
+
+    const varIncHtml = renderVariableIncomesListHtml(
+      [
+        {
+          id: 'vi1',
+          detail: '<script>bad</script>',
+          categoryLabel: 'Regalos',
+          categoryIcon: 'gift',
+          badgeClass: 'bg-pink-50',
+          formattedAmount: 'C$ 500',
+          formattedDate: '15 Nov · 11:00',
+          dateGroup: 'Hoy',
+        },
+      ],
+      'en este mes',
+    );
+    expect(varIncHtml).toContain('>Hoy<');
+    expect(varIncHtml).not.toContain('<script>');
+
+    const fixedExpRead = renderFixedExpensesListHtml([
+      { id: 'e1', name: 'Renta', pct: '30', inputVal: '8000', formattedAmount: 'C$ 8,000', symbol: 'C$', isEditing: false },
+    ]);
+    expect(fixedExpRead).toContain('data-action="start-edit-expense"');
+    expect(fixedExpRead).not.toContain('<input');
+
+    const fixedExpEdit = renderFixedExpensesListHtml([
+      { id: 'e1', name: 'Renta', pct: '30', inputVal: '8000', formattedAmount: 'C$ 8,000', symbol: 'C$', isEditing: true },
+    ]);
+    expect(fixedExpEdit).toContain('<input');
+    expect(fixedExpEdit).toContain('data-action="finish-edit-expense"');
+
+    const fixedIncRead = renderFixedIncomesListHtml([
+      {
+        id: 'fi1',
+        name: 'Salario',
+        categoryLabel: 'Salario',
+        categoryIcon: 'briefcase',
+        badgeClass: 'bg-emerald-50',
+        pct: '100',
+        inputVal: '25000',
+        formattedAmount: 'C$ 25,000',
+        symbol: 'C$',
+        isEditing: false,
+      },
+    ]);
+    expect(fixedIncRead).toContain('data-action="start-edit-fixed-income"');
+    expect(fixedIncRead).not.toContain('<input');
+
+    const goalRead = renderGoalsListHtml([
+      {
+        id: 'g1',
+        name: 'Laptop',
+        isDone: false,
+        canContribute: true,
+        progressPct: 10,
+        savedDisplay: 'C$ 3,000',
+        targetDisplay: 'C$ 30,000',
+        remainingDisplay: 'C$ 27,000',
+        monthlyInputVal: '3000',
+        monthlyDisplay: 'C$ 3,000',
+        isEditingMonthly: false,
+        symbol: 'C$',
+        timeLabel: '9 meses',
+        dateLabel: 'Oct 2027',
+      },
+    ]);
+    expect(goalRead).toContain('data-action="start-edit-goal-monthly"');
+    expect(goalRead).not.toContain('<input');
   });
 });

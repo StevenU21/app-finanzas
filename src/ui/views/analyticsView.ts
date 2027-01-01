@@ -24,10 +24,10 @@ function buildDeltaBadgeHtml(
   downColorClass: string,
 ): string {
   if (vsPreviousMonthPct === null) {
-    return '<span class="text-[10px] text-slate-400">Sin mes previo</span>';
+    return '<span class="text-xs text-slate-400">Sin mes previo</span>';
   }
   if (vsPreviousMonthPct === 0) {
-    return '<span class="text-[10px] font-bold text-slate-500">Igual al mes ant.</span>';
+    return '<span class="text-xs font-semibold text-slate-500">Igual al mes ant.</span>';
   }
   const isUp = vsPreviousMonthPct > 0;
   const color = isUp ? upColorClass : downColorClass;
@@ -42,7 +42,7 @@ function buildDeltaBadgeHtml(
       ? ` title="Comparado del día 1 al ${comparisonCutoffDay} del mes anterior"`
       : '';
   return `
-    <span${comparisonTitle} class="inline-flex items-center gap-0.5 text-[10px] font-bold ${color}">
+    <span${comparisonTitle} class="inline-flex items-center gap-0.5 text-xs font-bold ${color}">
       <i data-lucide="${icon}" class="w-3 h-3"></i>
       ${comparisonLabel}
     </span>
@@ -85,7 +85,7 @@ export function renderExpenseAnalyticsDashboardHtml(
       const meta = CATEGORY_META_MAP[c.category];
       const style = EXPENSE_CATEGORY_STYLES[c.category];
       return `
-        <div class="flex items-center justify-between gap-2 text-[11px]">
+        <div class="flex items-center justify-between gap-2 text-xs">
           <span class="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-medium truncate">
             <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${style.colorHex}"></span>
             <span class="truncate">${escapeHtml(meta.label)}</span>
@@ -112,11 +112,11 @@ export function renderExpenseAnalyticsDashboardHtml(
                       <i data-lucide="${style.icon}" class="w-3.5 h-3.5"></i>
                     </span>
                     <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(meta.label)}</span>
-                    ${item.count > 0 ? `<span class="text-[10px] text-slate-400 shrink-0">(${item.count})</span>` : ''}
+                    ${item.count > 0 ? `<span class="text-xs text-slate-400 shrink-0">(${item.count})</span>` : ''}
                   </div>
                   <div class="text-right shrink-0">
                     <span class="text-xs font-extrabold text-slate-900 dark:text-slate-100">${escapeHtml(amountStr)}</span>
-                    <span class="text-[10px] text-slate-400 ml-1">${item.percent}%</span>
+                    <span class="text-xs text-slate-400 ml-1">${item.percent}%</span>
                   </div>
                 </div>
                 <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -145,31 +145,31 @@ export function renderExpenseAnalyticsDashboardHtml(
   return `
     <div class="grid grid-cols-3 gap-2.5 lg:gap-4">
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-        <span class="text-[10px] lg:text-xs font-semibold text-slate-400 uppercase block">Diarios</span>
+        <span class="text-xs font-semibold text-slate-400 uppercase block">Diarios</span>
         <span class="text-sm lg:text-xl font-extrabold text-rose-600 dark:text-rose-400 block truncate">${escapeHtml(MoneyService.formatDisplay(dashboard.dailyTotalNio, currency, rate, true))}</span>
-        <span class="text-[10px] lg:text-xs text-slate-400 block">${dashboard.transactionCount} mov.</span>
+        <span class="text-xs text-slate-400 block">${dashboard.transactionCount} mov.</span>
         ${deltaBadge}
       </div>
 
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-        <span class="text-[10px] lg:text-xs font-semibold text-slate-400 uppercase block">Total Salidas</span>
+        <span class="text-xs font-semibold text-slate-400 uppercase block">Total Salidas</span>
         <span class="text-sm lg:text-xl font-extrabold text-slate-900 dark:text-slate-100 block truncate">${escapeHtml(MoneyService.formatDisplay(dashboard.combinedTotalNio, currency, rate, true))}</span>
-        <span class="text-[10px] lg:text-xs text-slate-400 block truncate">Fijos: ${escapeHtml(MoneyService.formatDisplay(dashboard.fixedTotalNio, currency, rate, true))}</span>
+        <span class="text-xs text-slate-400 block truncate">Fijos: ${escapeHtml(MoneyService.formatDisplay(dashboard.fixedTotalNio, currency, rate, true))}</span>
         ${
           goalContribDec.greaterThan(0)
-            ? `<span class="text-[10px] lg:text-xs text-emerald-600 dark:text-emerald-400 font-semibold block truncate">Metas: ${escapeHtml(MoneyService.formatDisplay(dashboard.goalContributionsNio, currency, rate, true))}</span>`
+            ? `<span class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold block truncate">Metas: ${escapeHtml(MoneyService.formatDisplay(dashboard.goalContributionsNio, currency, rate, true))}</span>`
             : ''
         }
       </div>
 
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-        <span class="text-[10px] lg:text-xs font-semibold text-slate-400 uppercase block">Prom / Día</span>
+        <span class="text-xs font-semibold text-slate-400 uppercase block">Prom / Día</span>
         <span class="text-sm lg:text-xl font-extrabold text-slate-900 dark:text-slate-100 block truncate">${
           dashboard.dailyAverageNio !== null
             ? escapeHtml(MoneyService.formatDisplay(dashboard.dailyAverageNio, currency, rate, true))
             : '—'
         }</span>
-        <span class="text-[10px] lg:text-xs text-slate-400 block truncate">${
+        <span class="text-xs text-slate-400 block truncate">${
           dashboard.dailyAverageNio === null
             ? 'Mes futuro'
             : dashboard.topCategory
@@ -185,17 +185,17 @@ export function renderExpenseAnalyticsDashboardHtml(
           <div class="flex items-center justify-between gap-2">
             <div>
               <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Comparativa Gastos (6m)</h2>
-              <p class="text-[10px] text-slate-400">Toca una barra para ver ese mes</p>
+              <p class="text-xs text-slate-400">Toca una barra para ver ese mes</p>
             </div>
             <div class="bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl flex items-center border border-slate-200/80 dark:border-slate-700 shrink-0">
               <button type="button" data-action="set-analytics-chart-mode" data-mode="daily"
-                class="px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                class="min-h-8 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   chartMode === 'daily' ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-xs' : 'text-slate-500 dark:text-slate-400'
                 }">
                 Diarios
               </button>
               <button type="button" data-action="set-analytics-chart-mode" data-mode="combined"
-                class="px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                class="min-h-8 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   chartMode === 'combined' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400'
                 }">
                 Totales
@@ -206,7 +206,7 @@ export function renderExpenseAnalyticsDashboardHtml(
           ${
             chartMode === 'combined'
               ? `
-                <div class="flex flex-wrap items-center gap-3 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                <div class="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span>Fijos</span>
                   <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-600"></span>Diarios</span>
                   <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>Abonos Metas</span>
@@ -223,7 +223,7 @@ export function renderExpenseAnalyticsDashboardHtml(
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="text-[10px] font-bold uppercase text-slate-400">
+                <tr class="text-xs font-bold uppercase text-slate-400">
                   <th class="py-1.5 px-2">Mes</th>
                   <th class="py-1.5 px-2 text-center">Mov.</th>
                   <th class="py-1.5 px-2 text-right">Diarios</th>
@@ -242,7 +242,7 @@ export function renderExpenseAnalyticsDashboardHtml(
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Gastos por Categoría</h2>
           <button type="button" data-action="toggle-zero-categories"
-            class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">
+            class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">
             ${showZeroCategories ? 'Ocultar en 0' : 'Ver todas (10)'}
           </button>
         </div>
@@ -297,7 +297,7 @@ export function renderIncomeAnalyticsDashboardHtml(
       const meta = INCOME_CATEGORY_META_MAP[c.category];
       const style = INCOME_CATEGORY_STYLES[c.category];
       return `
-        <div class="flex items-center justify-between gap-2 text-[11px]">
+        <div class="flex items-center justify-between gap-2 text-xs">
           <span class="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-medium truncate">
             <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${style.colorHex}"></span>
             <span class="truncate">${escapeHtml(meta.label)}</span>
@@ -324,11 +324,11 @@ export function renderIncomeAnalyticsDashboardHtml(
                       <i data-lucide="${style.icon}" class="w-3.5 h-3.5"></i>
                     </span>
                     <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(meta.label)}</span>
-                    ${item.count > 0 ? `<span class="text-[10px] text-slate-400 shrink-0">(${item.count})</span>` : ''}
+                    ${item.count > 0 ? `<span class="text-xs text-slate-400 shrink-0">(${item.count})</span>` : ''}
                   </div>
                   <div class="text-right shrink-0">
                     <span class="text-xs font-extrabold text-slate-900 dark:text-slate-100">${escapeHtml(amountStr)}</span>
-                    <span class="text-[10px] text-slate-400 ml-1">${item.percent}%</span>
+                    <span class="text-xs text-slate-400 ml-1">${item.percent}%</span>
                   </div>
                 </div>
                 <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -357,22 +357,22 @@ export function renderIncomeAnalyticsDashboardHtml(
   return `
     <div class="grid grid-cols-3 gap-2.5 lg:gap-4">
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-        <span class="text-[10px] lg:text-xs font-semibold text-slate-400 uppercase block">Variables</span>
+        <span class="text-xs font-semibold text-slate-400 uppercase block">Variables</span>
         <span class="text-sm lg:text-xl font-extrabold text-emerald-600 dark:text-emerald-400 block truncate">${escapeHtml(MoneyService.formatDisplay(dashboard.variableTotalNio, currency, rate, true))}</span>
-        <span class="text-[10px] lg:text-xs text-slate-400 block">${dashboard.transactionCount} mov.</span>
+        <span class="text-xs text-slate-400 block">${dashboard.transactionCount} mov.</span>
         ${deltaBadge}
       </div>
 
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-        <span class="text-[10px] lg:text-xs font-semibold text-slate-400 uppercase block">Total Mes</span>
+        <span class="text-xs font-semibold text-slate-400 uppercase block">Total Mes</span>
         <span class="text-sm lg:text-xl font-extrabold text-slate-900 dark:text-slate-100 block truncate">${escapeHtml(MoneyService.formatDisplay(dashboard.combinedTotalNio, currency, rate, true))}</span>
-        <span class="text-[10px] lg:text-xs text-slate-400 block truncate">Fijos + Var.</span>
+        <span class="text-xs text-slate-400 block truncate">Fijos + Var.</span>
       </div>
 
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
-        <span class="text-[10px] lg:text-xs font-semibold text-slate-400 uppercase block">Fijos</span>
+        <span class="text-xs font-semibold text-slate-400 uppercase block">Fijos</span>
         <span class="text-sm lg:text-xl font-extrabold text-sky-600 dark:text-sky-400 block truncate">${escapeHtml(MoneyService.formatDisplay(dashboard.fixedTotalNio, currency, rate, true))}</span>
-        <span class="text-[10px] lg:text-xs text-slate-400 block truncate">${
+        <span class="text-xs text-slate-400 block truncate">${
           dashboard.topCategory
             ? `Top: ${escapeHtml(INCOME_CATEGORY_META_MAP[dashboard.topCategory.category].label)}`
             : `${dashboard.fixedCount} fuentes`
@@ -386,17 +386,17 @@ export function renderIncomeAnalyticsDashboardHtml(
           <div class="flex items-center justify-between gap-2">
             <div>
               <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Comparativa Ingresos (6m)</h2>
-              <p class="text-[10px] text-slate-400">Toca una barra para ver ese mes</p>
+              <p class="text-xs text-slate-400">Toca una barra para ver ese mes</p>
             </div>
             <div class="bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl flex items-center border border-slate-200/80 dark:border-slate-700 shrink-0">
               <button type="button" data-action="set-income-chart-mode" data-mode="variable"
-                class="px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                class="min-h-8 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   chartMode === 'variable' ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-xs' : 'text-slate-500 dark:text-slate-400'
                 }">
                 Variables
               </button>
               <button type="button" data-action="set-income-chart-mode" data-mode="combined"
-                class="px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                class="min-h-8 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   chartMode === 'combined' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400'
                 }">
                 Con Fijos
@@ -407,7 +407,7 @@ export function renderIncomeAnalyticsDashboardHtml(
           ${
             chartMode === 'combined'
               ? `
-                <div class="flex items-center gap-4 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                <div class="flex items-center gap-4 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500"></span>Fijos Mensuales</span>
                   <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600"></span>Variables</span>
                 </div>
@@ -423,7 +423,7 @@ export function renderIncomeAnalyticsDashboardHtml(
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="text-[10px] font-bold uppercase text-slate-400">
+                <tr class="text-xs font-bold uppercase text-slate-400">
                   <th class="py-1.5 px-2">Mes</th>
                   <th class="py-1.5 px-2 text-center">Mov.</th>
                   <th class="py-1.5 px-2 text-right">Variables</th>
@@ -442,7 +442,7 @@ export function renderIncomeAnalyticsDashboardHtml(
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Ingresos por Categoría</h2>
           <button type="button" data-action="toggle-zero-categories"
-            class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">
+            class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">
             ${showZeroCategories ? 'Ocultar en 0' : 'Ver todas (7)'}
           </button>
         </div>

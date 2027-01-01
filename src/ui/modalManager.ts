@@ -11,9 +11,13 @@ const ALL_MODALS: readonly ModalId[] = [
   ModalId.RESET,
 ];
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export class ModalManager {
   private openModals = new Set<ModalId>();
   private beforeOpenHooks = new Map<ModalId, () => void>();
+  private previousActiveElement: HTMLElement | null = null;
 
   isModalId(val: string | undefined): val is ModalId {
     return val !== undefined && (ALL_MODALS as readonly string[]).includes(val);
@@ -24,6 +28,10 @@ export class ModalManager {
   }
 
   open(id: ModalId): void {
+    if (this.openModals.size === 0 && document.activeElement instanceof HTMLElement) {
+      this.previousActiveElement = document.activeElement;
+    }
+
     this.beforeOpenHooks.get(id)?.();
 
     const modal = byId(id);
@@ -38,7 +46,9 @@ export class ModalManager {
       panel.classList.add(id === ModalId.RESET || window.innerWidth >= 640 ? 'animate-modal-pop' : 'animate-sheet');
     }
 
-    const focusTarget = modal.querySelector<HTMLElement>('[data-autofocus]');
+    const focusTarget =
+      modal.querySelector<HTMLElement>('[data-autofocus]') ??
+      modal.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
     if (focusTarget) {
       window.requestAnimationFrame(() => focusTarget.focus());
     }
@@ -49,6 +59,14 @@ export class ModalManager {
     modal.classList.add('hidden');
     modal.classList.remove('flex');
     this.openModals.delete(id);
+
+    if (this.openModals.size === 0 && this.previousActiveElement) {
+      const toRestore = this.previousActiveElement;
+      this.previousActiveElement = null;
+      if (toRestore.isConnected) {
+        window.requestAnimationFrame(() => toRestore.focus());
+      }
+    }
   }
 
   hasOpenModals(): boolean {
@@ -65,6 +83,44 @@ export class ModalManager {
       return true;
     }
     return false;
+  }
+
+  handleKeydown(event: KeyboardEvent): void {
+    if (!this.hasOpenModals()) {
+      return;
+    }
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeTopmost();
+      return;
+    }
+
+    if (event.key === 'Tab') {
+      const topModalId = Array.from(this.openModals).pop();
+      if (!topModalId) {
+        return;
+      }
+      const modal = document.getElementById(topModalId);
+      if (!modal) {
+        return;
+      }
+      const focusables = Array.from(modal.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+        (el) => el.offsetParent !== null,
+      );
+      if (focusables.length === 0) {
+        return;
+      }
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
   }
 
   handleBackdropClick(target: HTMLElement): boolean {

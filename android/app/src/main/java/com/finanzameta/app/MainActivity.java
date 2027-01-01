@@ -44,7 +44,7 @@ public class MainActivity extends BridgeActivity {
     @SuppressWarnings("deprecation")
     private void applyInitialThemeChrome() {
         boolean isDark = isPersistedThemeDark();
-        int bgColor = Color.parseColor(isDark ? "#111310" : "#f8fafc");
+        int bgColor = Color.parseColor(isDark ? "#111310" : "#f6f5f0");
         int statusBarColor = Color.parseColor(isDark ? "#181b17" : "#ffffff");
 
         Window window = getWindow();

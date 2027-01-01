@@ -16,6 +16,7 @@ export interface AppViewContext {
   openModal(modalId: ModalId): void;
   closeModal(modalId: ModalId): void;
   showToast(message: string, isError?: boolean): void;
+  showUndoToast(message: string, onUndo: () => void): void;
   refreshShell(summary?: BudgetSummary): void;
   markViewsDirty(tabs?: readonly TabId[]): void;
   renderActiveView(summary?: BudgetSummary): void;

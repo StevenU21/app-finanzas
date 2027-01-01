@@ -9,24 +9,64 @@
 
 :root {
   color-scheme: light;
-  --chart-grid: #e2e8f0;
-  --chart-axis: #cbd5e1;
-  --chart-highlight: #f1f5f9;
-  --chart-empty: #e2e8f0;
-  --chart-empty-selected: #94a3b8;
-  --chart-text-strong: #0f172a;
-  --chart-text-muted: #64748b;
-  --chart-donut-track: #f1f5f9;
-  --chart-exp-selected: #e11d48;
-  --chart-exp-default: #fda4af;
-  --chart-fixed-selected: #f59e0b;
-  --chart-fixed-default: #fcd34d;
-  --chart-goal-selected: #10b981;
-  --chart-goal-default: #6ee7b7;
-  --chart-inc-selected: #059669;
-  --chart-inc-default: #6ee7b7;
-  --chart-inc-fixed-selected: #0ea5e9;
-  --chart-inc-fixed-default: #7dd3fc;
+
+  /* Superficies y neutros cálidos orgánicos (Papel y Piedra) */
+  --color-slate-50: #f6f5f0;
+  --color-slate-100: #eeece4;
+  --color-slate-200: #e2dfd5;
+  --color-slate-300: #cec9bc;
+  --color-slate-400: #6b6e65;
+  --color-slate-500: #555950;
+  --color-slate-600: #43473f;
+  --color-slate-700: #31352e;
+  --color-slate-800: #222620;
+  --color-slate-900: #181b17;
+  --color-slate-950: #111310;
+
+  /* Verde bosque / salvia (primario consistente en ambos modos) */
+  --color-emerald-50: #eff6f1;
+  --color-emerald-100: #d8ebe0;
+  --color-emerald-200: #b2d7c2;
+  --color-emerald-500: #2f855a;
+  --color-emerald-600: #206a4b;
+  --color-emerald-700: #18553b;
+
+  /* Terracota orgánica para salidas y alertas */
+  --color-rose-50: #fdf3f1;
+  --color-rose-100: #f9e1dc;
+  --color-rose-200: #f0c2b8;
+  --color-rose-500: #c85543;
+  --color-rose-600: #b84d3d;
+  --color-rose-700: #963c2e;
+
+  /* Ocre miel para fijos */
+  --color-amber-50: #fbf6eb;
+  --color-amber-500: #c48b2c;
+  --color-amber-600: #a6721f;
+
+  /* Lavanda mineral para metas */
+  --color-indigo-50: #f3f2f8;
+  --color-indigo-600: #5c538c;
+
+  /* Paleta SVG de gráficos en modo claro */
+  --chart-grid: #e2dfd5;
+  --chart-axis: #cec9bc;
+  --chart-highlight: #eeece4;
+  --chart-empty: #e2dfd5;
+  --chart-empty-selected: #8a8d82;
+  --chart-text-strong: #181b17;
+  --chart-text-muted: #555950;
+  --chart-donut-track: #eeece4;
+  --chart-exp-selected: #b84d3d;
+  --chart-exp-default: #e6a89c;
+  --chart-fixed-selected: #c48b2c;
+  --chart-fixed-default: #ebd09b;
+  --chart-goal-selected: #206a4b;
+  --chart-goal-default: #97cab0;
+  --chart-inc-selected: #206a4b;
+  --chart-inc-default: #97cab0;
+  --chart-inc-fixed-selected: #2d7d90;
+  --chart-inc-fixed-default: #9bc5cf;
 }
 
 html.dark {
@@ -129,35 +169,18 @@ html.dark ::selection {
   }
 }
 
-/* Animaciones de transición entre vistas */
-@keyframes slideInRight {
+/* Transición sutil nativa para cambios entre pestañas paralelas */
+@keyframes viewFadeIn {
   from {
     opacity: 0;
-    transform: translateX(22px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
   }
 }
 
-@keyframes slideInLeft {
-  from {
-    opacity: 0;
-    transform: translateX(-22px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.animate-slide-right {
-  animation: slideInRight 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.animate-slide-left {
-  animation: slideInLeft 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.animate-view-fade {
+  animation: viewFadeIn 0.16s ease-out forwards;
 }
 
 /* Animación suave para Bottom Sheets y Modales */
@@ -184,9 +207,9 @@ html.dark ::selection {
 }
 
 .animate-sheet {
-  animation: sheetUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: sheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-modal-pop {
-  animation: fadeScale 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: fadeScale 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
