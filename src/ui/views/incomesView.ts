@@ -1,0 +1,513 @@
+import { AnalyticsService } from '../../domain/analyticsService';
+import {
+  formatMonthLabel,
+  formatShortDateTime,
+  fromDateTimeLocalInputValue,
+  isoToLocalMonthKey,
+  toDateTimeLocalInputValue,
+  toLocalMonthKey,
+} from '../../domain/dateUtils';
+import type { BudgetSummary } from '../../domain/dtos';
+import { IncomeCategory, IncomeSubTab, ModalId, TabId } from '../../domain/enums';
+import { FinanceService } from '../../domain/financeService';
+import {
+  INCOME_CATEGORIES,
+  INCOME_CATEGORY_META_MAP,
+  isIncomeCategory,
+} from '../../domain/incomeCategories';
+import { MoneyService } from '../../domain/money';
+import { byId, escapeHtml, setActiveAttr, updateReturnToCurrentMonthButton } from '../dom';
+import { renderIcons } from '../icons';
+import type { AppView, AppViewContext } from '../types';
+
+export interface IncomeFilterPillVm {
+  readonly code: IncomeCategory;
+  readonly label: string;
+  readonly icon: string;
+  readonly count: number;
+  readonly isActive: boolean;
+}
+
+export interface VariableIncomeRowVm {
+  readonly id: string;
+  readonly detail: string;
+  readonly categoryLabel: string;
+  readonly categoryIcon: string;
+  readonly badgeClass: string;
+  readonly formattedAmount: string;
+  readonly formattedDate: string;
+}
+
+export interface FixedIncomeRowVm {
+  readonly id: string;
+  readonly name: string;
+  readonly categoryLabel: string;
+  readonly categoryIcon: string;
+  readonly badgeClass: string;
+  readonly pct: string;
+  readonly inputVal: string;
+  readonly symbol: string;
+}
+
+export function renderIncomeCategoryFilterPillsHtml(
+  totalCount: number,
+  allActive: boolean,
+  pills: readonly IncomeFilterPillVm[],
+): string {
+  const allBtn = `
+    <button type="button" data-action="filter-income-category" data-category="ALL"
+      class="shrink-0 whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+        allActive
+          ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100 shadow-xs'
+          : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:border-slate-600 dark:hover:bg-slate-800'
+      }">
+      Todas (${totalCount})
+    </button>
+  `;
+
+  const catButtons = pills
+    .map(
+      (cat) => `
+        <button type="button" data-action="filter-income-category" data-category="${cat.code}"
+          class="shrink-0 whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1.5 transition-all cursor-pointer ${
+            cat.isActive
+              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+              : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:border-slate-600 dark:hover:bg-slate-800'
+          }">
+          <i data-lucide="${cat.icon}" class="w-3.5 h-3.5"></i>
+          <span>${escapeHtml(cat.label)}${cat.count > 0 ? ` (${cat.count})` : ''}</span>
+        </button>
+      `,
+    )
+    .join('');
+
+  return allBtn + catButtons;
+}
+
+export function renderVariableIncomesListHtml(
+  rows: readonly VariableIncomeRowVm[],
+  emptyLabel: string,
+): string {
+  if (rows.length === 0) {
+    return `
+      <div class="lg:col-span-2 bg-white dark:bg-slate-900 p-8 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 text-center text-slate-400">
+        <i data-lucide="banknote" class="w-8 h-8 mx-auto mb-2 opacity-40"></i>
+        <p class="text-xs font-semibold text-slate-600 dark:text-slate-300">Sin ingresos variables ${escapeHtml(emptyLabel)}</p>
+        <p class="text-[11px] mt-0.5">Toca "+ Registrar" para anotar bonos, regalos, ventas o abonos.</p>
+      </div>
+    `;
+  }
+
+  return rows
+    .map(
+      (item) => `
+        <div class="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex items-center justify-between gap-2.5">
+          <div class="flex items-center gap-3 min-w-0 flex-1">
+            <div class="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${item.badgeClass}">
+              <i data-lucide="${item.categoryIcon}" class="w-4 h-4"></i>
+            </div>
+            <div class="min-w-0 flex-1">
+              <h3 class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(item.detail)}</h3>
+              <p class="text-[11px] text-slate-400 truncate">${escapeHtml(item.categoryLabel)} · ${escapeHtml(item.formattedDate)}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-xs sm:text-sm font-extrabold text-emerald-600 dark:text-emerald-400">+${escapeHtml(item.formattedAmount)}</span>
+            <button type="button" data-action="delete-variable-income" data-id="${escapeHtml(item.id)}"
+              aria-label="Eliminar ingreso variable"
+              class="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 active:text-rose-600 active:bg-rose-50 dark:active:bg-rose-950/60 rounded-xl">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      `,
+    )
+    .join('');
+}
+
+export function renderFixedIncomesListHtml(rows: readonly FixedIncomeRowVm[]): string {
+  if (rows.length === 0) {
+    return `
+      <div class="lg:col-span-2 bg-white dark:bg-slate-900 p-8 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 text-center text-slate-400">
+        <i data-lucide="briefcase" class="w-8 h-8 mx-auto mb-2 opacity-40"></i>
+        <p class="text-xs font-semibold text-slate-600 dark:text-slate-300">Sin ingresos fijos registrados</p>
+        <p class="text-[11px] mt-0.5">Toca "+ Agregar" para registrar tu salario o ingreso mensual fijo.</p>
+      </div>
+    `;
+  }
+
+  return rows
+    .map(
+      (inc) => `
+        <div class="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <div class="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${inc.badgeClass}">
+              <i data-lucide="${inc.categoryIcon}" class="w-4 h-4"></i>
+            </div>
+            <div class="min-w-0 flex-1">
+              <h3 class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(inc.name)}</h3>
+              <span id="finc-pct-${escapeHtml(inc.id)}" class="text-[11px] text-slate-400">${escapeHtml(inc.categoryLabel)} · ${inc.pct}% del mes</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <div class="relative w-24 sm:w-28">
+              <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-[11px] font-bold text-slate-400">${inc.symbol}</span>
+              <input type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(inc.inputVal)}"
+                data-action="update-fixed-income" data-id="${escapeHtml(inc.id)}"
+                class="w-full pl-7 pr-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-bold text-right text-slate-900 dark:text-slate-100 tabular-nums focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition-colors">
+            </div>
+            <button type="button" data-action="delete-fixed-income" data-id="${escapeHtml(inc.id)}"
+              aria-label="Eliminar ingreso fijo"
+              class="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 active:text-rose-600 active:bg-rose-50 dark:active:bg-rose-950/60 rounded-xl">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      `,
+    )
+    .join('');
+}
+
+export function renderIncomeCategoryPickerGridHtml(
+  selectedCategory: IncomeCategory,
+  actionName: 'pick-var-income-category' | 'pick-fixed-income-category',
+): string {
+  return INCOME_CATEGORIES.map((cat) => {
+    const isSelected = cat.code === selectedCategory;
+    return `
+      <button type="button" data-action="${actionName}" data-category="${cat.code}"
+        class="px-2.5 py-2 rounded-xl border text-left flex items-center gap-2 transition-colors cursor-pointer ${
+          isSelected
+            ? 'border-emerald-500 bg-emerald-50/80 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-700'
+        }">
+        <span class="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${cat.badgeClass}">
+          <i data-lucide="${cat.icon}" class="w-3.5 h-3.5"></i>
+        </span>
+        <span class="text-xs font-semibold truncate">${escapeHtml(cat.label)}</span>
+      </button>
+    `;
+  }).join('');
+}
+
+export class IncomesView implements AppView {
+  readonly tabId = TabId.INGRESOS;
+  private activeSubTab: IncomeSubTab = IncomeSubTab.VARIABLE;
+  private selectedCategoryFilter: IncomeCategory | 'ALL' = 'ALL';
+  private selectedVarFormCategory: IncomeCategory = IncomeCategory.SALARIO;
+  private selectedFixedFormCategory: IncomeCategory = IncomeCategory.SALARIO;
+
+  bindEvents(ctx: AppViewContext): void {
+    ctx.registerModalBeforeOpen(ModalId.ADD_VARIABLE_INCOME, () => {
+      byId<HTMLInputElement>('variable-income-occurred-at').value = toDateTimeLocalInputValue(new Date());
+      this.renderVarCategoryPicker();
+      renderIcons();
+    });
+
+    ctx.registerModalBeforeOpen(ModalId.ADD_FIXED_INCOME, () => {
+      this.renderFixedCategoryPicker();
+      renderIcons();
+    });
+
+    const varIncomeForm = byId<HTMLFormElement>('variable-income-form');
+    varIncomeForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const detailInput = byId<HTMLInputElement>('variable-income-detail');
+      const amountInput = byId<HTMLInputElement>('variable-income-amount');
+      const occurredAtInput = byId<HTMLInputElement>('variable-income-occurred-at');
+
+      const occurredAtIso = fromDateTimeLocalInputValue(occurredAtInput.value);
+      const nextState = FinanceService.addVariableIncome(ctx.getState(), {
+        detail: detailInput.value,
+        amountDisplay: amountInput.value,
+        category: this.selectedVarFormCategory,
+        occurredAtIso,
+      });
+
+      if (!nextState) {
+        ctx.showToast('Ingresa un detalle y monto válido', true);
+        return;
+      }
+
+      const addedDetail = detailInput.value.trim();
+      ctx.setSelectedMonthKey(isoToLocalMonthKey(occurredAtIso) ?? toLocalMonthKey(new Date()));
+      varIncomeForm.reset();
+
+      ctx.closeModal(ModalId.ADD_VARIABLE_INCOME);
+      ctx.commitState(nextState);
+      this.setSubTab(IncomeSubTab.VARIABLE);
+      ctx.markViewsDirty();
+      ctx.refreshShell();
+      ctx.switchTab(TabId.INGRESOS);
+      ctx.renderActiveView();
+      ctx.showToast(`Ingreso "${addedDetail}" registrado`);
+    });
+
+    const fixedIncomeForm = byId<HTMLFormElement>('fixed-income-form');
+    fixedIncomeForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const nameInput = byId<HTMLInputElement>('fixed-income-name');
+      const amountInput = byId<HTMLInputElement>('fixed-income-amount');
+
+      const nextState = FinanceService.addFixedIncome(ctx.getState(), {
+        name: nameInput.value,
+        amountDisplay: amountInput.value,
+        category: this.selectedFixedFormCategory,
+      });
+
+      if (!nextState) {
+        ctx.showToast('Ingresa un nombre y monto válido', true);
+        return;
+      }
+
+      const addedName = nameInput.value.trim();
+      fixedIncomeForm.reset();
+
+      ctx.closeModal(ModalId.ADD_FIXED_INCOME);
+      ctx.commitState(nextState);
+      this.setSubTab(IncomeSubTab.FIXED);
+      ctx.markViewsDirty();
+      ctx.refreshShell();
+      ctx.switchTab(TabId.INGRESOS);
+      ctx.renderActiveView();
+      ctx.showToast(`Ingreso fijo "${addedName}" agregado`);
+    });
+  }
+
+  setSubTab(subtab: IncomeSubTab): void {
+    this.activeSubTab = subtab;
+    const isVariable = subtab === IncomeSubTab.VARIABLE;
+    setActiveAttr(byId('income-subtab-btn-variable'), isVariable, 'aria-pressed');
+    setActiveAttr(byId('income-subtab-btn-fixed'), !isVariable, 'aria-pressed');
+    byId('incomes-subview-variable').classList.toggle('hidden', !isVariable);
+    byId('incomes-subview-fixed').classList.toggle('hidden', isVariable);
+  }
+
+  render(ctx: AppViewContext, summary: BudgetSummary): void {
+    this.setSubTab(this.activeSubTab);
+    this.renderVariableSection(ctx);
+    this.renderFixedSection(ctx, summary);
+  }
+
+  handleAction(action: string, el: HTMLElement, ctx: AppViewContext): boolean {
+    switch (action) {
+      case 'switch-income-subtab': {
+        const subtab = el.dataset.subtab;
+        if (subtab === IncomeSubTab.VARIABLE || subtab === IncomeSubTab.FIXED) {
+          this.setSubTab(subtab);
+        }
+        return true;
+      }
+      case 'filter-income-category': {
+        const cat = el.dataset.category;
+        if (cat === 'ALL' || isIncomeCategory(cat)) {
+          this.selectedCategoryFilter = cat;
+          this.renderVariableSection(ctx);
+          renderIcons();
+        }
+        return true;
+      }
+      case 'pick-var-income-category': {
+        const cat = el.dataset.category;
+        if (isIncomeCategory(cat)) {
+          this.selectedVarFormCategory = cat;
+          this.renderVarCategoryPicker();
+          renderIcons();
+        }
+        return true;
+      }
+      case 'pick-fixed-income-category': {
+        const cat = el.dataset.category;
+        if (isIncomeCategory(cat)) {
+          this.selectedFixedFormCategory = cat;
+          this.renderFixedCategoryPicker();
+          renderIcons();
+        }
+        return true;
+      }
+      case 'delete-variable-income': {
+        const id = el.dataset.id;
+        if (id) {
+          ctx.commitState(FinanceService.deleteVariableIncome(ctx.getState(), id));
+          ctx.markViewsDirty();
+          ctx.refreshShell();
+          ctx.renderActiveView();
+          ctx.showToast('Ingreso variable eliminado');
+        }
+        return true;
+      }
+      case 'delete-fixed-income': {
+        const id = el.dataset.id;
+        if (id) {
+          ctx.commitState(FinanceService.deleteFixedIncome(ctx.getState(), id));
+          ctx.markViewsDirty();
+          ctx.refreshShell();
+          ctx.renderActiveView();
+          ctx.showToast('Ingreso fijo eliminado');
+        }
+        return true;
+      }
+      default:
+        return false;
+    }
+  }
+
+  handleInlineInput(action: string, id: string, value: string, ctx: AppViewContext): boolean {
+    if (action !== 'update-fixed-income') {
+      return false;
+    }
+    if (MoneyService.tryParseNonNegative(value) === null) {
+      return true;
+    }
+
+    const nextState = FinanceService.updateFixedIncomeAmount(ctx.getState(), id, value);
+    ctx.commitInlineState(nextState);
+    const summary = FinanceService.calculateSummary(nextState);
+    ctx.markViewsDirty([TabId.RESUMEN, TabId.ANALISIS, TabId.CONFIGURACION]);
+    ctx.refreshShell(summary);
+
+    const rate = MoneyService.parseDecimal(nextState.exchangeRateNioPerUsd);
+    byId('tab-fixed-incomes-total').textContent = MoneyService.formatDisplay(
+      summary.totalFixedIncomeNio,
+      nextState.displayCurrency,
+      rate,
+    );
+
+    const updated = nextState.fixedIncomes.find((i) => i.id === id);
+    const pctEl = document.getElementById(`finc-pct-${id}`);
+    if (updated && pctEl) {
+      const pct = FinanceService.calculatePercentOfTotal(updated.amountNio, summary.totalIncomeNio);
+      const labelPrefix = pctEl.textContent?.split('·')[0]?.trim() ?? '';
+      pctEl.textContent = labelPrefix ? `${labelPrefix} · ${pct}% del mes` : `${pct}% del mes`;
+    }
+    return true;
+  }
+
+  handleInlineFocusOut(action: string, id: string, inputEl: HTMLInputElement, ctx: AppViewContext): boolean {
+    if (action !== 'update-fixed-income') {
+      return false;
+    }
+    if (MoneyService.tryParseNonNegative(inputEl.value) !== null) {
+      ctx.flushPendingSave();
+      return true;
+    }
+    const state = ctx.getState();
+    const item = state.fixedIncomes.find((i) => i.id === id);
+    if (item) {
+      const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+      inputEl.value = MoneyService.formatInputValue(item.amountNio, state.displayCurrency, rate);
+      ctx.showToast('Se mantuvo el monto anterior (valor vacío o inválido)', true);
+    }
+    return true;
+  }
+
+  resetFilters(): void {
+    this.selectedCategoryFilter = 'ALL';
+  }
+
+  private renderVarCategoryPicker(): void {
+    byId('variable-income-category-grid').innerHTML = renderIncomeCategoryPickerGridHtml(
+      this.selectedVarFormCategory,
+      'pick-var-income-category',
+    );
+  }
+
+  private renderFixedCategoryPicker(): void {
+    byId('fixed-income-category-grid').innerHTML = renderIncomeCategoryPickerGridHtml(
+      this.selectedFixedFormCategory,
+      'pick-fixed-income-category',
+    );
+  }
+
+  private renderVariableSection(ctx: AppViewContext): void {
+    const state = ctx.getState();
+    const selectedMonthKey = ctx.getSelectedMonthKey();
+    const currentMonthKey = toLocalMonthKey(new Date());
+    const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+
+    byId('income-month-label').textContent = formatMonthLabel(selectedMonthKey, false);
+    updateReturnToCurrentMonthButton('btn-income-today', selectedMonthKey, currentMonthKey);
+
+    const varTotalNio = AnalyticsService.calculateMonthVariableIncomeTotalNio(
+      state.variableIncomes,
+      selectedMonthKey,
+    );
+    byId('tab-variable-incomes-total').textContent = MoneyService.formatDisplay(
+      varTotalNio,
+      state.displayCurrency,
+      rate,
+    );
+
+    const monthItems = AnalyticsService.getVariableIncomesForMonth(state.variableIncomes, selectedMonthKey);
+    const countByCat = new Map<IncomeCategory, number>();
+    for (const item of monthItems) {
+      countByCat.set(item.category, (countByCat.get(item.category) ?? 0) + 1);
+    }
+
+    const pills: IncomeFilterPillVm[] = INCOME_CATEGORIES.map((cat) => ({
+      code: cat.code,
+      label: cat.label,
+      icon: cat.icon,
+      count: countByCat.get(cat.code) ?? 0,
+      isActive: this.selectedCategoryFilter === cat.code,
+    }));
+
+    byId('income-category-filters').innerHTML = renderIncomeCategoryFilterPillsHtml(
+      monthItems.length,
+      this.selectedCategoryFilter === 'ALL',
+      pills,
+    );
+
+    const filtered = AnalyticsService.getVariableIncomesForMonth(
+      state.variableIncomes,
+      selectedMonthKey,
+      this.selectedCategoryFilter,
+    );
+    const rows: VariableIncomeRowVm[] = filtered.map((item) => {
+      const meta = INCOME_CATEGORY_META_MAP[item.category];
+      return {
+        id: item.id,
+        detail: item.detail,
+        categoryLabel: meta.label,
+        categoryIcon: meta.icon,
+        badgeClass: meta.badgeClass,
+        formattedAmount: MoneyService.formatDisplay(item.amountNio, state.displayCurrency, rate),
+        formattedDate: formatShortDateTime(item.occurredAt),
+      };
+    });
+
+    const emptyLabel =
+      this.selectedCategoryFilter === 'ALL'
+        ? 'en este mes'
+        : `en ${INCOME_CATEGORY_META_MAP[this.selectedCategoryFilter].label}`;
+    byId('variable-incomes-list').innerHTML = renderVariableIncomesListHtml(rows, emptyLabel);
+  }
+
+  private renderFixedSection(ctx: AppViewContext, summary: BudgetSummary): void {
+    const state = ctx.getState();
+    const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+    const symbol = MoneyService.getCurrencySymbol(state.displayCurrency);
+
+    byId('tab-fixed-incomes-total').textContent = MoneyService.formatDisplay(
+      summary.totalFixedIncomeNio,
+      state.displayCurrency,
+      rate,
+    );
+
+    const rows: FixedIncomeRowVm[] = state.fixedIncomes.map((inc) => {
+      const meta = INCOME_CATEGORY_META_MAP[inc.category];
+      return {
+        id: inc.id,
+        name: inc.name,
+        categoryLabel: meta.label,
+        categoryIcon: meta.icon,
+        badgeClass: meta.badgeClass,
+        pct: FinanceService.calculatePercentOfTotal(inc.amountNio, summary.totalIncomeNio),
+        inputVal: MoneyService.formatInputValue(inc.amountNio, state.displayCurrency, rate),
+        symbol,
+      };
+    });
+
+    byId('fixed-incomes-list').innerHTML = renderFixedIncomesListHtml(rows);
+  }
+}

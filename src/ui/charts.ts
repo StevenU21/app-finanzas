@@ -9,19 +9,7 @@ import type {
 import { CurrencyCode } from '../domain/enums';
 import { INCOME_CATEGORY_META_MAP } from '../domain/incomeCategories';
 import { MoneyService } from '../domain/money';
-
-function escapeAttr(val: string): string {
-  return val.replace(/[&<>'"]/g, (ch) => {
-    const map: Record<string, string> = {
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      "'": '&#39;',
-      '"': '&quot;',
-    };
-    return map[ch] ?? ch;
-  });
-}
+import { escapeHtml } from './dom';
 
 function formatCompactChartValue(baseNio: Decimal, currency: CurrencyCode, rate: Decimal): string {
   if (baseNio.lessThanOrEqualTo(0)) {
@@ -113,19 +101,19 @@ function renderColumnChartSvg(
       const valueColor = isSelected ? 'var(--chart-text-strong)' : 'var(--chart-text-muted)';
 
       return `
-        <g data-action="select-analytics-month" data-month="${escapeAttr(slot.monthKey)}" class="cursor-pointer">
+        <g data-action="select-analytics-month" data-month="${escapeHtml(slot.monthKey)}" class="cursor-pointer">
           <rect x="${(padX + slotWidth * index).toFixed(1)}" y="0" width="${slotWidth.toFixed(1)}" height="${height}" fill="transparent" />
           ${isSelected ? `<rect x="${(barX - 4).toFixed(1)}" y="${padTop - 4}" width="${(barWidth + 8).toFixed(1)}" height="${chartHeight + 8}" rx="8" fill="var(--chart-highlight)" />` : ''}
           ${barsSvg}
-          <text x="${centerX.toFixed(1)}" y="${valueY.toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="${isSelected ? '800' : '600'}" fill="${valueColor}">${escapeAttr(valueLabel)}</text>
-          <text x="${centerX.toFixed(1)}" y="${(height - 12).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="${monthLabelWeight}" fill="${monthLabelColor}">${escapeAttr(slot.shortLabel)}</text>
+          <text x="${centerX.toFixed(1)}" y="${valueY.toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="${isSelected ? '800' : '600'}" fill="${valueColor}">${escapeHtml(valueLabel)}</text>
+          <text x="${centerX.toFixed(1)}" y="${(height - 12).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="${monthLabelWeight}" fill="${monthLabelColor}">${escapeHtml(slot.shortLabel)}</text>
         </g>
       `;
     })
     .join('');
 
   return `
-    <svg viewBox="0 0 ${width} ${height}" class="w-full h-auto select-none" role="img" aria-label="${escapeAttr(ariaLabel)}">
+    <svg viewBox="0 0 ${width} ${height}" class="w-full h-auto select-none" role="img" aria-label="${escapeHtml(ariaLabel)}">
       ${gridLines}
       <line x1="${padX}" y1="${baselineY}" x2="${width - padX}" y2="${baselineY}" stroke="var(--chart-axis)" stroke-width="1" />
       ${columns}
@@ -169,11 +157,11 @@ function renderDonutChartSvg(
   const centerAmount = MoneyService.formatDisplay(totalNio, currency, rate, true);
 
   return `
-    <svg viewBox="0 0 ${size} ${size}" class="w-32 h-32 shrink-0 select-none" role="img" aria-label="${escapeAttr(ariaLabel)}">
+    <svg viewBox="0 0 ${size} ${size}" class="w-32 h-32 shrink-0 select-none" role="img" aria-label="${escapeHtml(ariaLabel)}">
       <circle cx="${cx}" cy="${cy}" r="${radius}" fill="transparent" stroke="var(--chart-donut-track)" stroke-width="${strokeWidth}" />
       ${segmentsSvg}
       <text x="${cx}" y="${cy - 6}" text-anchor="middle" font-size="9" font-weight="600" fill="var(--chart-text-muted)">TOTAL MES</text>
-      <text x="${cx}" y="${cy + 10}" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--chart-text-strong)">${escapeAttr(centerAmount)}</text>
+      <text x="${cx}" y="${cy + 10}" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--chart-text-strong)">${escapeHtml(centerAmount)}</text>
     </svg>
   `;
 }

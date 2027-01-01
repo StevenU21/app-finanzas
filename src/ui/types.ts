@@ -1,0 +1,33 @@
+import type { BudgetState, BudgetSummary } from '../domain/dtos';
+import type { ExpenseSubTab, ModalId, TabId } from '../domain/enums';
+
+export interface AppViewContext {
+  getState(): BudgetState;
+  getSelectedMonthKey(): string;
+  setSelectedMonthKey(monthKey: string): void;
+  shiftSelectedMonth(delta: number): void;
+  resetSelectedMonthToToday(): void;
+  commitState(nextState: BudgetState): void;
+  commitInlineState(nextState: BudgetState): void;
+  flushPendingSave(): void;
+  switchTab(tab: TabId): void;
+  openExpensesSubTab(subtab: ExpenseSubTab): void;
+  openModal(modalId: ModalId): void;
+  closeModal(modalId: ModalId): void;
+  showToast(message: string, isError?: boolean): void;
+  refreshShell(summary?: BudgetSummary): void;
+  markViewsDirty(tabs?: readonly TabId[]): void;
+  renderActiveView(summary?: BudgetSummary): void;
+  resetAllFiltersAndMonth(): void;
+  registerModalBeforeOpen(modalId: ModalId, hook: () => void): void;
+}
+
+export interface AppView {
+  readonly tabId: TabId;
+  bindEvents?(ctx: AppViewContext): void;
+  render(ctx: AppViewContext, summary: BudgetSummary): void;
+  handleAction?(action: string, el: HTMLElement, ctx: AppViewContext): boolean;
+  handleInlineInput?(action: string, id: string, value: string, ctx: AppViewContext): boolean;
+  handleInlineFocusOut?(action: string, id: string, inputEl: HTMLInputElement, ctx: AppViewContext): boolean;
+  resetFilters?(): void;
+}
