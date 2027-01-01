@@ -71,6 +71,22 @@ export class NavigationManager {
       'aria-current',
     );
 
+    const fab = document.getElementById('btn-mobile-fab');
+    if (fab) {
+      if (tabName === TabId.CONFIGURACION) {
+        fab.classList.add('hidden');
+      } else {
+        const isIncomeTab = tabName === TabId.INGRESOS;
+        fab.classList.remove('hidden');
+        fab.dataset.fabMode = isIncomeTab ? 'income' : 'expense';
+        fab.setAttribute('aria-label', isIncomeTab ? 'Registrar ingreso rápido' : 'Registrar gasto rápido');
+        const fabLabel = document.getElementById('mobile-fab-label');
+        if (fabLabel) {
+          fabLabel.textContent = isIncomeTab ? 'Ingreso' : 'Gasto';
+        }
+      }
+    }
+
     TAB_ORDER.forEach((tab) => {
       const section = byId(`view-${tab}`);
       const isActive = tab === tabName;

@@ -109,6 +109,29 @@ export function formatShortDateTime(iso: string): string {
   return `${day} ${month} · ${hours}:${minutes}`;
 }
 
+export function formatQuickDateChipLabel(dateTimeLocalValue: string, now: Date = new Date()): string {
+  const trimmed = dateTimeLocalValue.trim();
+  const candidate = trimmed ? new Date(trimmed) : now;
+  const parsed = Number.isNaN(candidate.getTime()) ? now : candidate;
+  const timePart = `${pad2(parsed.getHours())}:${pad2(parsed.getMinutes())}`;
+
+  const isSameCalendarDay = (a: Date, b: Date): boolean =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+
+  if (isSameCalendarDay(parsed, now)) {
+    return `Hoy · ${timePart}`;
+  }
+
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (isSameCalendarDay(parsed, yesterday)) {
+    return `Ayer · ${timePart}`;
+  }
+
+  return formatShortDateTime(toIsoTimestamp(parsed));
+}
+
 export function toDateTimeLocalInputValue(date: Date = new Date()): string {
   const yyyy = date.getFullYear();
   const mm = pad2(date.getMonth() + 1);

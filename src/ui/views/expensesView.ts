@@ -3,6 +3,7 @@ import { BudgetSummaryService } from '../../domain/budgetSummaryService';
 import { CATEGORY_META_MAP, EXPENSE_CATEGORIES, isExpenseCategory } from '../../domain/categories';
 import {
   formatMonthLabel,
+  formatQuickDateChipLabel,
   formatShortDateTime,
   fromDateTimeLocalInputValue,
   isoToLocalMonthKey,
@@ -14,7 +15,13 @@ import { ExpenseCategory, ExpenseSubTab, ModalId, TabId } from '../../domain/enu
 import { ExpenseService } from '../../domain/expenseService';
 import { MoneyService } from '../../domain/money';
 import { EXPENSE_CATEGORY_STYLES } from '../categoryStyles';
-import { byId, escapeHtml, setActiveAttr, updateReturnToCurrentMonthButton } from '../dom';
+import {
+  byId,
+  escapeHtml,
+  resolveOptionalDetail,
+  setActiveAttr,
+  updateReturnToCurrentMonthButton,
+} from '../dom';
 import { renderIcons } from '../icons';
 import type { AppView, AppViewContext } from '../types';
 
@@ -164,15 +171,16 @@ export function renderExpenseCategoryPickerGridHtml(selectedCategory: ExpenseCat
     const style = EXPENSE_CATEGORY_STYLES[cat.code];
     return `
       <button type="button" data-action="pick-daily-category" data-category="${cat.code}"
-        class="px-2.5 py-2 rounded-xl border text-left flex items-center gap-2 transition-colors cursor-pointer ${
+        title="${escapeHtml(cat.label)}" aria-label="${escapeHtml(cat.label)}" aria-pressed="${isSelected}"
+        class="flex flex-col items-center justify-center gap-1 p-2 rounded-xl border min-h-[64px] transition-all cursor-pointer ${
           isSelected
-            ? 'border-rose-500 bg-rose-50/80 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-700'
+            ? 'border-rose-500 bg-rose-50/90 text-rose-800 dark:bg-rose-950/70 dark:text-rose-200 ring-1 ring-rose-500/30'
+            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700'
         }">
-        <span class="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${style.badgeClass}">
-          <i data-lucide="${style.icon}" class="w-3.5 h-3.5"></i>
+        <span class="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${style.badgeClass}">
+          <i data-lucide="${style.icon}" class="w-4 h-4"></i>
         </span>
-        <span class="text-xs font-semibold truncate">${escapeHtml(cat.label)}</span>
+        <span class="text-[11px] font-semibold leading-tight text-center truncate w-full">${escapeHtml(style.shortLabel)}</span>
       </button>
     `;
   }).join('');
@@ -185,8 +193,22 @@ export class ExpensesView implements AppView {
   private selectedFormCategory: ExpenseCategory = ExpenseCategory.ALIMENTACION;
 
   bindEvents(ctx: AppViewContext): void {
+    const occurredAtInput = byId<HTMLInputElement>('daily-expense-occurred-at');
+    const syncDateChipLabel = () => {
+      const chipLabel = document.getElementById('daily-expense-date-chip-label');
+      if (chipLabel) {
+        chipLabel.textContent = formatQuickDateChipLabel(occurredAtInput.value);
+      }
+    };
+    occurredAtInput.addEventListener('input', syncDateChipLabel);
+    occurredAtInput.addEventListener('change', syncDateChipLabel);
+
     ctx.registerModalBeforeOpen(ModalId.ADD_DAILY_EXPENSE, () => {
-      byId<HTMLInputElement>('daily-expense-occurred-at').value = toDateTimeLocalInputValue(new Date());
+      occurredAtInput.value = toDateTimeLocalInputValue(new Date());
+      document.getElementById('daily-expense-date-field')?.classList.add('hidden');
+      document.getElementById('btn-daily-expense-date-chip')?.setAttribute('aria-expanded', 'false');
+      syncDateChipLabel();
+      this.syncDetailPlaceholder();
       this.renderCategoryPicker();
       renderIcons();
     });
@@ -196,11 +218,11 @@ export class ExpensesView implements AppView {
       event.preventDefault();
       const detailInput = byId<HTMLInputElement>('daily-expense-detail');
       const amountInput = byId<HTMLInputElement>('daily-expense-amount');
-      const occurredAtInput = byId<HTMLInputElement>('daily-expense-occurred-at');
 
+      const detail = resolveOptionalDetail(detailInput.value, CATEGORY_META_MAP[this.selectedFormCategory].label);
       const occurredAtIso = fromDateTimeLocalInputValue(occurredAtInput.value);
       const result = ExpenseService.addDailyExpense(ctx.getState(), {
-        detail: detailInput.value,
+        detail,
         amountDisplay: amountInput.value,
         category: this.selectedFormCategory,
         occurredAtIso,
@@ -211,7 +233,6 @@ export class ExpensesView implements AppView {
         return;
       }
 
-      const addedDetail = detailInput.value.trim();
       ctx.setSelectedMonthKey(isoToLocalMonthKey(occurredAtIso) ?? toLocalMonthKey(new Date()));
       dailyExpenseForm.reset();
 
@@ -222,7 +243,7 @@ export class ExpensesView implements AppView {
       ctx.refreshShell();
       ctx.switchTab(TabId.GASTOS);
       ctx.renderActiveView();
-      ctx.showToast(`Gasto "${addedDetail}" registrado`);
+      ctx.showToast(`Gasto "${detail}" registrado`);
     });
 
     const expenseForm = byId<HTMLFormElement>('expense-form');
@@ -292,6 +313,7 @@ export class ExpensesView implements AppView {
         const cat = el.dataset.category;
         if (isExpenseCategory(cat)) {
           this.selectedFormCategory = cat;
+          this.syncDetailPlaceholder();
           this.renderCategoryPicker();
           renderIcons();
         }
@@ -375,6 +397,13 @@ export class ExpensesView implements AppView {
 
   resetFilters(): void {
     this.selectedCategoryFilter = 'ALL';
+  }
+
+  private syncDetailPlaceholder(): void {
+    const detailInput = document.getElementById('daily-expense-detail') as HTMLInputElement | null;
+    if (detailInput) {
+      detailInput.placeholder = `Nota opcional (vacío: "${CATEGORY_META_MAP[this.selectedFormCategory].label}")`;
+    }
   }
 
   private renderCategoryPicker(): void {

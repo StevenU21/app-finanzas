@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BudgetSummaryService } from './budgetSummaryService';
 import {
+  formatQuickDateChipLabel,
   formatShortDateTime,
   fromDateTimeLocalInputValue,
   getDaysElapsedInMonth,
@@ -110,5 +111,14 @@ describe('dateUtils', () => {
     const localDate = new Date(2026, 0, 5, 8, 4, 0);
     expect(formatShortDateTime(toIsoTimestamp(localDate))).toBe('5 Ene · 08:04');
     expect(formatShortDateTime('not-a-date')).toBe('--');
+  });
+
+  it('formats quick date chip labels as Hoy, Ayer, or short date', () => {
+    const now = new Date(2026, 10, 15, 14, 30, 0);
+    expect(formatQuickDateChipLabel('2026-11-15T09:05', now)).toBe('Hoy · 09:05');
+    expect(formatQuickDateChipLabel('2026-11-14T21:45', now)).toBe('Ayer · 21:45');
+    expect(formatQuickDateChipLabel('2026-11-10T08:00', now)).toBe('10 Nov · 08:00');
+    expect(formatQuickDateChipLabel('', now)).toBe('Hoy · 14:30');
+    expect(formatQuickDateChipLabel('not-a-date', now)).toBe('Hoy · 14:30');
   });
 });

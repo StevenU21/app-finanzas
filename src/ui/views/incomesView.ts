@@ -2,6 +2,7 @@ import { AnalyticsService } from '../../domain/analyticsService';
 import { BudgetSummaryService } from '../../domain/budgetSummaryService';
 import {
   formatMonthLabel,
+  formatQuickDateChipLabel,
   formatShortDateTime,
   fromDateTimeLocalInputValue,
   isoToLocalMonthKey,
@@ -18,7 +19,13 @@ import {
 import { IncomeService } from '../../domain/incomeService';
 import { MoneyService } from '../../domain/money';
 import { INCOME_CATEGORY_STYLES } from '../categoryStyles';
-import { byId, escapeHtml, setActiveAttr, updateReturnToCurrentMonthButton } from '../dom';
+import {
+  byId,
+  escapeHtml,
+  resolveOptionalDetail,
+  setActiveAttr,
+  updateReturnToCurrentMonthButton,
+} from '../dom';
 import { renderIcons } from '../icons';
 import type { AppView, AppViewContext } from '../types';
 
@@ -179,15 +186,16 @@ export function renderIncomeCategoryPickerGridHtml(
     const style = INCOME_CATEGORY_STYLES[cat.code];
     return `
       <button type="button" data-action="${actionName}" data-category="${cat.code}"
-        class="px-2.5 py-2 rounded-xl border text-left flex items-center gap-2 transition-colors cursor-pointer ${
+        title="${escapeHtml(cat.label)}" aria-label="${escapeHtml(cat.label)}" aria-pressed="${isSelected}"
+        class="flex flex-col items-center justify-center gap-1 p-2 rounded-xl border min-h-[64px] transition-all cursor-pointer ${
           isSelected
-            ? 'border-emerald-500 bg-emerald-50/80 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-700'
+            ? 'border-emerald-500 bg-emerald-50/90 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200 ring-1 ring-emerald-500/30'
+            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700'
         }">
-        <span class="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${style.badgeClass}">
-          <i data-lucide="${style.icon}" class="w-3.5 h-3.5"></i>
+        <span class="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${style.badgeClass}">
+          <i data-lucide="${style.icon}" class="w-4 h-4"></i>
         </span>
-        <span class="text-xs font-semibold truncate">${escapeHtml(cat.label)}</span>
+        <span class="text-[11px] font-semibold leading-tight text-center truncate w-full">${escapeHtml(style.shortLabel)}</span>
       </button>
     `;
   }).join('');
@@ -201,8 +209,22 @@ export class IncomesView implements AppView {
   private selectedFixedFormCategory: IncomeCategory = IncomeCategory.SALARIO;
 
   bindEvents(ctx: AppViewContext): void {
+    const occurredAtInput = byId<HTMLInputElement>('variable-income-occurred-at');
+    const syncDateChipLabel = () => {
+      const chipLabel = document.getElementById('variable-income-date-chip-label');
+      if (chipLabel) {
+        chipLabel.textContent = formatQuickDateChipLabel(occurredAtInput.value);
+      }
+    };
+    occurredAtInput.addEventListener('input', syncDateChipLabel);
+    occurredAtInput.addEventListener('change', syncDateChipLabel);
+
     ctx.registerModalBeforeOpen(ModalId.ADD_VARIABLE_INCOME, () => {
-      byId<HTMLInputElement>('variable-income-occurred-at').value = toDateTimeLocalInputValue(new Date());
+      occurredAtInput.value = toDateTimeLocalInputValue(new Date());
+      document.getElementById('variable-income-date-field')?.classList.add('hidden');
+      document.getElementById('btn-variable-income-date-chip')?.setAttribute('aria-expanded', 'false');
+      syncDateChipLabel();
+      this.syncVarDetailPlaceholder();
       this.renderVarCategoryPicker();
       renderIcons();
     });
@@ -217,11 +239,14 @@ export class IncomesView implements AppView {
       event.preventDefault();
       const detailInput = byId<HTMLInputElement>('variable-income-detail');
       const amountInput = byId<HTMLInputElement>('variable-income-amount');
-      const occurredAtInput = byId<HTMLInputElement>('variable-income-occurred-at');
 
+      const detail = resolveOptionalDetail(
+        detailInput.value,
+        INCOME_CATEGORY_META_MAP[this.selectedVarFormCategory].label,
+      );
       const occurredAtIso = fromDateTimeLocalInputValue(occurredAtInput.value);
       const result = IncomeService.addVariableIncome(ctx.getState(), {
-        detail: detailInput.value,
+        detail,
         amountDisplay: amountInput.value,
         category: this.selectedVarFormCategory,
         occurredAtIso,
@@ -232,7 +257,6 @@ export class IncomesView implements AppView {
         return;
       }
 
-      const addedDetail = detailInput.value.trim();
       ctx.setSelectedMonthKey(isoToLocalMonthKey(occurredAtIso) ?? toLocalMonthKey(new Date()));
       varIncomeForm.reset();
 
@@ -243,7 +267,7 @@ export class IncomesView implements AppView {
       ctx.refreshShell();
       ctx.switchTab(TabId.INGRESOS);
       ctx.renderActiveView();
-      ctx.showToast(`Ingreso "${addedDetail}" registrado`);
+      ctx.showToast(`Ingreso "${detail}" registrado`);
     });
 
     const fixedIncomeForm = byId<HTMLFormElement>('fixed-income-form');
@@ -314,6 +338,7 @@ export class IncomesView implements AppView {
         const cat = el.dataset.category;
         if (isIncomeCategory(cat)) {
           this.selectedVarFormCategory = cat;
+          this.syncVarDetailPlaceholder();
           this.renderVarCategoryPicker();
           renderIcons();
         }
@@ -407,6 +432,13 @@ export class IncomesView implements AppView {
 
   resetFilters(): void {
     this.selectedCategoryFilter = 'ALL';
+  }
+
+  private syncVarDetailPlaceholder(): void {
+    const detailInput = document.getElementById('variable-income-detail') as HTMLInputElement | null;
+    if (detailInput) {
+      detailInput.placeholder = `Nota opcional (vacío: "${INCOME_CATEGORY_META_MAP[this.selectedVarFormCategory].label}")`;
+    }
   }
 
   private renderVarCategoryPicker(): void {

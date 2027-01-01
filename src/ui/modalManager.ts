@@ -37,6 +37,11 @@ export class ModalManager {
       void panel.offsetWidth;
       panel.classList.add(id === ModalId.RESET || window.innerWidth >= 640 ? 'animate-modal-pop' : 'animate-sheet');
     }
+
+    const focusTarget = modal.querySelector<HTMLElement>('[data-autofocus]');
+    if (focusTarget) {
+      window.requestAnimationFrame(() => focusTarget.focus());
+    }
   }
 
   close(id: ModalId): void {

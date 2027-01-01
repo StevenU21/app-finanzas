@@ -37,18 +37,18 @@ export function renderHomeRecentActivityHtml(
         <i data-lucide="calendar-days" class="w-7 h-7 mx-auto text-slate-300 dark:text-slate-600"></i>
         <div class="space-y-0.5">
           <p class="text-xs font-semibold text-slate-600 dark:text-slate-300">Sin movimientos registrados en ${escapeHtml(monthLabel)}</p>
-          <p class="text-[11px] text-slate-400">Registra un ingreso variable o un gasto diario para ver tu actividad aquí.</p>
+          <p class="text-xs text-slate-400">Registra un gasto o ingreso para ver tu actividad aquí.</p>
         </div>
         <div class="flex items-center justify-center gap-2 pt-1">
-          <button type="button" data-action="open-modal" data-modal="modal-add-variable-income"
-            class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 text-xs font-bold transition-colors cursor-pointer">
-            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-            <span>Ingreso</span>
-          </button>
           <button type="button" data-action="open-modal" data-modal="modal-add-daily-expense"
-            class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 text-xs font-bold transition-colors cursor-pointer">
+            class="inline-flex items-center gap-1.5 min-h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i>
             <span>Gasto</span>
+          </button>
+          <button type="button" data-action="open-modal" data-modal="modal-add-variable-income"
+            class="inline-flex items-center gap-1.5 min-h-10 px-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 text-xs font-bold transition-colors cursor-pointer">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>Ingreso</span>
           </button>
         </div>
       </div>
@@ -63,15 +63,15 @@ export function renderHomeRecentActivityHtml(
           return `
             <div class="py-2.5 flex items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0 flex-1">
-                <div class="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${item.badgeClass}">
+                <div class="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${item.badgeClass}">
                   <i data-lucide="${item.categoryIcon}" class="w-4 h-4"></i>
                 </div>
                 <div class="min-w-0 flex-1">
-                  <p class="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(item.title)}</p>
-                  <p class="text-[11px] text-slate-400 truncate">${escapeHtml(item.categoryLabel)} · ${escapeHtml(item.formattedDate)}</p>
+                  <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(item.title)}</p>
+                  <p class="text-xs text-slate-400 truncate">${escapeHtml(item.categoryLabel)} · ${escapeHtml(item.formattedDate)}</p>
                 </div>
               </div>
-              <span class="text-xs sm:text-sm font-bold shrink-0 tabular-nums ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+              <span class="text-sm font-bold shrink-0 tabular-nums ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
                 ${isIncome ? '+' : '-'}${escapeHtml(item.formattedAmount)}
               </span>
             </div>
@@ -142,8 +142,6 @@ export class HomeView implements AppView {
     byId('hero-total-income').textContent = MoneyService.formatDisplay(summary.totalIncomeNio, state.displayCurrency, rate, true);
     byId('hero-total-outflow').textContent = MoneyService.formatDisplay(summary.totalOutflowNio, state.displayCurrency, rate, true);
 
-    byId('summary-incomes').textContent = MoneyService.formatDisplay(summary.totalIncomeNio, state.displayCurrency, rate, true);
-    byId('summary-incomes-sub').textContent = `Var: ${MoneyService.formatDisplay(summary.totalVariableIncomeNio, state.displayCurrency, rate, true)}`;
     byId('summary-expenses').textContent = MoneyService.formatDisplay(summary.totalExpensesNio, state.displayCurrency, rate, true);
     byId('summary-daily').textContent = MoneyService.formatDisplay(summary.totalDailyExpensesNio, state.displayCurrency, rate, true);
     byId('summary-goals').textContent = MoneyService.formatDisplay(summary.totalGoalContributionsNio, state.displayCurrency, rate, true);

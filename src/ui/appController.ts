@@ -1,6 +1,6 @@
 import { AnalyticsService } from '../domain/analyticsService';
 import { BudgetSummaryService } from '../domain/budgetSummaryService';
-import { shiftMonthKey, toLocalMonthKey } from '../domain/dateUtils';
+import { formatQuickDateChipLabel, shiftMonthKey, toLocalMonthKey } from '../domain/dateUtils';
 import {
   extractDevicePreferences,
   extractLedgerData,
@@ -347,6 +347,70 @@ export class AppController {
           this.persistPreferences(PreferencesService.setTheme(this.state, theme));
           this.syncThemeUI();
           this.toast.show(theme === ThemeMode.DARK ? 'Modo oscuro activado' : 'Modo claro activado');
+        }
+        return true;
+      }
+      case 'open-quick-add': {
+        const modalId =
+          this.navigation.getActiveTab() === TabId.INGRESOS
+            ? ModalId.ADD_VARIABLE_INCOME
+            : ModalId.ADD_DAILY_EXPENSE;
+        this.modals.open(modalId);
+        return true;
+      }
+      case 'switch-quick-modal': {
+        const fromId = el.dataset.from;
+        const toId = el.dataset.to;
+        if (!this.modals.isModalId(fromId) || !this.modals.isModalId(toId) || fromId === toId) {
+          return true;
+        }
+        const fromPrefix = fromId === ModalId.ADD_VARIABLE_INCOME ? 'variable-income' : 'daily-expense';
+        const toPrefix = toId === ModalId.ADD_VARIABLE_INCOME ? 'variable-income' : 'daily-expense';
+
+        const draftAmount = (document.getElementById(`${fromPrefix}-amount`) as HTMLInputElement | null)?.value ?? '';
+        const draftDetail = (document.getElementById(`${fromPrefix}-detail`) as HTMLInputElement | null)?.value ?? '';
+        const draftOccurredAt =
+          (document.getElementById(`${fromPrefix}-occurred-at`) as HTMLInputElement | null)?.value ?? '';
+        const wasDateExpanded = !document.getElementById(`${fromPrefix}-date-field`)?.classList.contains('hidden');
+
+        this.modals.close(fromId);
+        this.modals.open(toId);
+
+        const targetAmountEl = document.getElementById(`${toPrefix}-amount`) as HTMLInputElement | null;
+        const targetDetailEl = document.getElementById(`${toPrefix}-detail`) as HTMLInputElement | null;
+        const targetOccurredEl = document.getElementById(`${toPrefix}-occurred-at`) as HTMLInputElement | null;
+        const targetDateField = document.getElementById(`${toPrefix}-date-field`);
+        const targetDateChip = document.getElementById(`btn-${toPrefix}-date-chip`);
+        const targetDateChipLabel = document.getElementById(`${toPrefix}-date-chip-label`);
+
+        if (targetAmountEl && draftAmount) {
+          targetAmountEl.value = draftAmount;
+        }
+        if (targetDetailEl && draftDetail) {
+          targetDetailEl.value = draftDetail;
+        }
+        if (targetOccurredEl && draftOccurredAt) {
+          targetOccurredEl.value = draftOccurredAt;
+          if (targetDateChipLabel) {
+            targetDateChipLabel.textContent = formatQuickDateChipLabel(draftOccurredAt);
+          }
+        }
+        if (wasDateExpanded && targetDateField) {
+          targetDateField.classList.remove('hidden');
+          targetDateChip?.setAttribute('aria-expanded', 'true');
+        }
+        return true;
+      }
+      case 'toggle-quick-date': {
+        const targetId = el.dataset.target;
+        const container = targetId ? document.getElementById(targetId) : null;
+        if (container) {
+          const isNowHidden = container.classList.toggle('hidden');
+          el.setAttribute('aria-expanded', String(!isNowHidden));
+          if (!isNowHidden) {
+            const dateInput = container.querySelector<HTMLInputElement>('input[type="datetime-local"]');
+            dateInput?.focus();
+          }
         }
         return true;
       }

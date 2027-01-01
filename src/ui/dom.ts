@@ -42,6 +42,11 @@ export function setActiveAttr(
   }
 }
 
+export function resolveOptionalDetail(rawDetail: string, fallbackCategoryLabel: string): string {
+  const trimmed = rawDetail.trim();
+  return trimmed.length > 0 ? trimmed : fallbackCategoryLabel;
+}
+
 export function updateReturnToCurrentMonthButton(
   buttonId: string,
   selectedMonthKey: MonthKey,
