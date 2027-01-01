@@ -15,17 +15,78 @@ import type {
   GoalContribution,
   GoalItem,
   GoalTimeline,
+  MonthlyFixedCategorySnapshot,
+  MonthlyFixedSnapshot,
   VariableIncomeItem,
 } from './dtos';
-import { CurrencyCode, ThemeMode } from './enums';
+import { CurrencyCode, IncomeCategory, ThemeMode } from './enums';
 import { isIncomeCategory } from './incomeCategories';
 import { MoneyService } from './money';
 
 const MONTH_NAMES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'] as const;
 
 function createId(prefix: string): string {
-  const randomSuffix = Math.random().toString(36).slice(2, 7);
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
+    return `${prefix}-${globalThis.crypto.randomUUID()}`;
+  }
+  const randomSuffix = Math.random().toString(36).slice(2, 10);
   return `${prefix}-${Date.now()}-${randomSuffix}`;
+}
+
+function buildMonthFixedSnapshot(state: BudgetState, capturedAtIso: string): MonthlyFixedSnapshot {
+  const fixedExpensesTotalDec = state.expenses.reduce(
+    (sum, item) => sum.plus(MoneyService.clampNonNegative(MoneyService.parseDecimal(item.amountNio))),
+    new Decimal(0),
+  );
+
+  let fixedIncomesTotalDec = new Decimal(0);
+  const byCategoryAcc = new Map<IncomeCategory, { total: Decimal; count: number }>();
+
+  for (const item of state.fixedIncomes) {
+    const amount = MoneyService.clampNonNegative(MoneyService.parseDecimal(item.amountNio));
+    fixedIncomesTotalDec = fixedIncomesTotalDec.plus(amount);
+    const existing = byCategoryAcc.get(item.category);
+    if (existing) {
+      existing.total = existing.total.plus(amount);
+      existing.count += 1;
+    } else {
+      byCategoryAcc.set(item.category, { total: amount, count: 1 });
+    }
+  }
+
+  const fixedIncomesByCategory: Partial<Record<IncomeCategory, MonthlyFixedCategorySnapshot>> = {};
+  for (const [cat, entry] of byCategoryAcc.entries()) {
+    fixedIncomesByCategory[cat] = {
+      totalNio: entry.total.toFixed(4),
+      count: entry.count,
+    };
+  }
+
+  return {
+    fixedExpensesTotalNio: fixedExpensesTotalDec.toFixed(4),
+    fixedIncomesTotalNio: fixedIncomesTotalDec.toFixed(4),
+    fixedIncomesByCategory,
+    capturedAt: capturedAtIso,
+  };
+}
+
+function snapshotsHaveSameTotals(a: MonthlyFixedSnapshot, b: MonthlyFixedSnapshot): boolean {
+  if (
+    a.fixedExpensesTotalNio !== b.fixedExpensesTotalNio ||
+    a.fixedIncomesTotalNio !== b.fixedIncomesTotalNio
+  ) {
+    return false;
+  }
+  const keysA = Object.keys(a.fixedIncomesByCategory) as IncomeCategory[];
+  const keysB = Object.keys(b.fixedIncomesByCategory) as IncomeCategory[];
+  if (keysA.length !== keysB.length) {
+    return false;
+  }
+  return keysA.every((key) => {
+    const entryA = a.fixedIncomesByCategory[key];
+    const entryB = b.fixedIncomesByCategory[key];
+    return entryA?.totalNio === entryB?.totalNio && entryA?.count === entryB?.count;
+  });
 }
 
 export interface AddContributionResult {
@@ -99,7 +160,7 @@ export const FinanceService = {
     );
 
     const totalVariableIncome = state.variableIncomes.reduce((sum, item) => {
-      if (isoToLocalMonthKey(item.occurredAt, now) !== currentMonthKey) {
+      if (isoToLocalMonthKey(item.occurredAt) !== currentMonthKey) {
         return sum;
       }
       return sum.plus(MoneyService.clampNonNegative(MoneyService.parseDecimal(item.amountNio)));
@@ -113,7 +174,7 @@ export const FinanceService = {
     );
 
     const totalDailyExpenses = state.dailyExpenses.reduce((sum, item) => {
-      if (isoToLocalMonthKey(item.occurredAt, now) !== currentMonthKey) {
+      if (isoToLocalMonthKey(item.occurredAt) !== currentMonthKey) {
         return sum;
       }
       return sum.plus(MoneyService.clampNonNegative(MoneyService.parseDecimal(item.amountNio)));
@@ -122,7 +183,7 @@ export const FinanceService = {
     // Goals only count as a monthly expense once the user actually records a contribution in this month.
     const totalGoalContributions = state.goals.reduce((goalSum, goal) => {
       const contribInMonth = goal.contributions.reduce((cSum, contrib) => {
-        if (isoToLocalMonthKey(contrib.createdAt, now) !== currentMonthKey) {
+        if (isoToLocalMonthKey(contrib.createdAt) !== currentMonthKey) {
           return cSum;
         }
         return cSum.plus(MoneyService.clampNonNegative(MoneyService.parseDecimal(contrib.amountNio)));
@@ -154,7 +215,7 @@ export const FinanceService = {
       const expRatio = totalExpenses.div(totalIncome).times(100);
       const dailyRatio = totalDailyExpenses.div(totalIncome).times(100);
       const goalsRatio = totalGoalContributions.div(totalIncome).times(100);
-      const totalRatio = Decimal.min(100, totalOutflow.div(totalIncome).times(100));
+      const totalRatio = totalOutflow.div(totalIncome).times(100);
 
       expensePct = expRatio.toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toFixed(0);
       dailyPct = dailyRatio.toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toFixed(0);
@@ -264,6 +325,23 @@ export const FinanceService = {
     };
   },
 
+  captureMonthFixedSnapshot(state: BudgetState, now: Date = new Date()): BudgetState {
+    const monthKey = toLocalMonthKey(now);
+    const nextSnapshot = buildMonthFixedSnapshot(state, now.toISOString());
+    const existing = state.monthlyFixedSnapshots[monthKey];
+    if (existing && snapshotsHaveSameTotals(existing, nextSnapshot)) {
+      return state;
+    }
+
+    return {
+      ...state,
+      monthlyFixedSnapshots: {
+        ...state.monthlyFixedSnapshots,
+        [monthKey]: nextSnapshot,
+      },
+    };
+  },
+
   addFixedIncome(
     state: BudgetState,
     dto: CreateFixedIncomeDto,
@@ -283,15 +361,19 @@ export const FinanceService = {
       name: trimmedName,
       amountNio,
       category: dto.category,
+      originalCurrency: state.displayCurrency,
+      originalAmount: parsedAmount.toFixed(4).replace(/\.?0+$/, ''),
+      recordedExchangeRate: state.exchangeRateNioPerUsd,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
 
-    return {
+    const nextState: BudgetState = {
       ...state,
       fixedIncomes: [...state.fixedIncomes, newItem],
       updatedAt: nowIso,
     };
+    return this.captureMonthFixedSnapshot(nextState, new Date(nowIso));
   },
 
   updateFixedIncomeAmount(
@@ -300,23 +382,39 @@ export const FinanceService = {
     amountDisplay: string,
     nowIso: string = new Date().toISOString(),
   ): BudgetState {
+    const parsed = MoneyService.tryParseNonNegative(amountDisplay);
+    if (!parsed) {
+      return state;
+    }
     const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
-    const parsed = MoneyService.parseDecimal(amountDisplay);
     const amountNio = MoneyService.toBaseNio(parsed, state.displayCurrency, rate);
 
-    return {
+    const nextState: BudgetState = {
       ...state,
-      fixedIncomes: state.fixedIncomes.map((inc) => (inc.id === id ? { ...inc, amountNio, updatedAt: nowIso } : inc)),
+      fixedIncomes: state.fixedIncomes.map((inc) =>
+        inc.id === id
+          ? {
+              ...inc,
+              amountNio,
+              originalCurrency: state.displayCurrency,
+              originalAmount: parsed.toFixed(4).replace(/\.?0+$/, ''),
+              recordedExchangeRate: state.exchangeRateNioPerUsd,
+              updatedAt: nowIso,
+            }
+          : inc,
+      ),
       updatedAt: nowIso,
     };
+    return this.captureMonthFixedSnapshot(nextState, new Date(nowIso));
   },
 
   deleteFixedIncome(state: BudgetState, id: string, nowIso: string = new Date().toISOString()): BudgetState {
-    return {
+    const nextState: BudgetState = {
       ...state,
       fixedIncomes: state.fixedIncomes.filter((inc) => inc.id !== id),
       updatedAt: nowIso,
     };
+    return this.captureMonthFixedSnapshot(nextState, new Date(nowIso));
   },
 
   addVariableIncome(
@@ -341,6 +439,9 @@ export const FinanceService = {
       amountNio,
       category: dto.category,
       occurredAt,
+      originalCurrency: state.displayCurrency,
+      originalAmount: parsedAmount.toFixed(4).replace(/\.?0+$/, ''),
+      recordedExchangeRate: state.exchangeRateNioPerUsd,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -378,15 +479,19 @@ export const FinanceService = {
       id: createId('exp'),
       name: trimmedName,
       amountNio,
+      originalCurrency: state.displayCurrency,
+      originalAmount: parsedAmount.toFixed(4).replace(/\.?0+$/, ''),
+      recordedExchangeRate: state.exchangeRateNioPerUsd,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
 
-    return {
+    const nextState: BudgetState = {
       ...state,
       expenses: [...state.expenses, newItem],
       updatedAt: nowIso,
     };
+    return this.captureMonthFixedSnapshot(nextState, new Date(nowIso));
   },
 
   updateExpenseAmount(
@@ -395,23 +500,39 @@ export const FinanceService = {
     amountDisplay: string,
     nowIso: string = new Date().toISOString(),
   ): BudgetState {
+    const parsed = MoneyService.tryParseNonNegative(amountDisplay);
+    if (!parsed) {
+      return state;
+    }
     const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
-    const parsed = MoneyService.parseDecimal(amountDisplay);
     const amountNio = MoneyService.toBaseNio(parsed, state.displayCurrency, rate);
 
-    return {
+    const nextState: BudgetState = {
       ...state,
-      expenses: state.expenses.map((exp) => (exp.id === id ? { ...exp, amountNio, updatedAt: nowIso } : exp)),
+      expenses: state.expenses.map((exp) =>
+        exp.id === id
+          ? {
+              ...exp,
+              amountNio,
+              originalCurrency: state.displayCurrency,
+              originalAmount: parsed.toFixed(4).replace(/\.?0+$/, ''),
+              recordedExchangeRate: state.exchangeRateNioPerUsd,
+              updatedAt: nowIso,
+            }
+          : exp,
+      ),
       updatedAt: nowIso,
     };
+    return this.captureMonthFixedSnapshot(nextState, new Date(nowIso));
   },
 
   deleteExpense(state: BudgetState, id: string, nowIso: string = new Date().toISOString()): BudgetState {
-    return {
+    const nextState: BudgetState = {
       ...state,
       expenses: state.expenses.filter((exp) => exp.id !== id),
       updatedAt: nowIso,
     };
+    return this.captureMonthFixedSnapshot(nextState, new Date(nowIso));
   },
 
   addGoal(state: BudgetState, dto: CreateGoalDto, nowIso: string = new Date().toISOString()): BudgetState | null {
@@ -441,6 +562,10 @@ export const FinanceService = {
       monthlyNio,
       savedNio: cappedSavedNio,
       contributions: [],
+      originalCurrency: state.displayCurrency,
+      originalTarget: targetDisplay.toFixed(4).replace(/\.?0+$/, ''),
+      originalMonthly: monthlyDisplay.toFixed(4).replace(/\.?0+$/, ''),
+      recordedExchangeRate: state.exchangeRateNioPerUsd,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -458,13 +583,27 @@ export const FinanceService = {
     monthlyDisplay: string,
     nowIso: string = new Date().toISOString(),
   ): BudgetState {
+    const parsed = MoneyService.tryParseNonNegative(monthlyDisplay);
+    if (!parsed) {
+      return state;
+    }
     const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
-    const parsed = MoneyService.parseDecimal(monthlyDisplay);
     const monthlyNio = MoneyService.toBaseNio(parsed, state.displayCurrency, rate);
 
     return {
       ...state,
-      goals: state.goals.map((goal) => (goal.id === id ? { ...goal, monthlyNio, updatedAt: nowIso } : goal)),
+      goals: state.goals.map((goal) =>
+        goal.id === id
+          ? {
+              ...goal,
+              monthlyNio,
+              originalCurrency: state.displayCurrency,
+              originalMonthly: parsed.toFixed(4).replace(/\.?0+$/, ''),
+              recordedExchangeRate: state.exchangeRateNioPerUsd,
+              updatedAt: nowIso,
+            }
+          : goal,
+      ),
       updatedAt: nowIso,
     };
   },
@@ -551,6 +690,9 @@ export const FinanceService = {
       amountNio,
       category: dto.category,
       occurredAt,
+      originalCurrency: state.displayCurrency,
+      originalAmount: parsedAmount.toFixed(4).replace(/\.?0+$/, ''),
+      recordedExchangeRate: state.exchangeRateNioPerUsd,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -581,6 +723,7 @@ export const FinanceService = {
       expenses: [],
       dailyExpenses: [],
       goals: [],
+      monthlyFixedSnapshots: {},
       updatedAt: nowIso,
     };
   },

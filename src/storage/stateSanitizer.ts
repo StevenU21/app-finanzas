@@ -7,6 +7,8 @@ import {
   type FixedIncomeItem,
   type GoalContribution,
   type GoalItem,
+  type MonthlyFixedCategorySnapshot,
+  type MonthlyFixedSnapshot,
   type VariableIncomeItem,
 } from '../domain/dtos';
 import { CurrencyCode, IncomeCategory, ThemeMode } from '../domain/enums';
@@ -42,12 +44,130 @@ function isValidTheme(val: unknown): val is ThemeMode {
   return val === ThemeMode.LIGHT || val === ThemeMode.DARK;
 }
 
+const MONTH_KEY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
 function sanitizeIso(val: unknown, fallback: string): string {
   if (typeof val !== 'string' || val.trim().length === 0) {
     return fallback;
   }
   const parsed = new Date(val);
   return Number.isNaN(parsed.getTime()) ? fallback : parsed.toISOString();
+}
+
+function sanitizeOptionalPositiveDecimalString(val: unknown): string | undefined {
+  if (typeof val !== 'string' && typeof val !== 'number') {
+    return undefined;
+  }
+  const parsed = MoneyService.tryParseNonNegative(val);
+  if (!parsed || parsed.lessThanOrEqualTo(0)) {
+    return undefined;
+  }
+  return parsed.toFixed(4).replace(/\.?0+$/, '');
+}
+
+function sanitizeOptionalNonNegativeDecimalString(val: unknown): string | undefined {
+  if (typeof val !== 'string' && typeof val !== 'number') {
+    return undefined;
+  }
+  const parsed = MoneyService.tryParseNonNegative(val);
+  if (!parsed) {
+    return undefined;
+  }
+  return parsed.toFixed(4).replace(/\.?0+$/, '');
+}
+
+function sanitizeOriginAmountMeta(record: Record<string, unknown>): {
+  readonly originalCurrency?: CurrencyCode;
+  readonly originalAmount?: string;
+  readonly recordedExchangeRate?: string;
+} {
+  const originalCurrency = isValidCurrency(record.originalCurrency) ? record.originalCurrency : undefined;
+  const originalAmount = sanitizeOptionalNonNegativeDecimalString(record.originalAmount);
+  const recordedExchangeRate = sanitizeOptionalPositiveDecimalString(record.recordedExchangeRate);
+  return {
+    ...(originalCurrency !== undefined ? { originalCurrency } : {}),
+    ...(originalAmount !== undefined ? { originalAmount } : {}),
+    ...(recordedExchangeRate !== undefined ? { recordedExchangeRate } : {}),
+  };
+}
+
+function sanitizeOriginGoalMeta(record: Record<string, unknown>): {
+  readonly originalCurrency?: CurrencyCode;
+  readonly originalTarget?: string;
+  readonly originalMonthly?: string;
+  readonly recordedExchangeRate?: string;
+} {
+  const originalCurrency = isValidCurrency(record.originalCurrency) ? record.originalCurrency : undefined;
+  const originalTarget = sanitizeOptionalNonNegativeDecimalString(record.originalTarget);
+  const originalMonthly = sanitizeOptionalNonNegativeDecimalString(record.originalMonthly);
+  const recordedExchangeRate = sanitizeOptionalPositiveDecimalString(record.recordedExchangeRate);
+  return {
+    ...(originalCurrency !== undefined ? { originalCurrency } : {}),
+    ...(originalTarget !== undefined ? { originalTarget } : {}),
+    ...(originalMonthly !== undefined ? { originalMonthly } : {}),
+    ...(recordedExchangeRate !== undefined ? { recordedExchangeRate } : {}),
+  };
+}
+
+function sanitizeMonthlyFixedSnapshots(
+  raw: unknown,
+  nowIso: string,
+): Record<string, MonthlyFixedSnapshot> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+
+  const result: Record<string, MonthlyFixedSnapshot> = {};
+  for (const [monthKey, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!MONTH_KEY_PATTERN.test(monthKey) || !value || typeof value !== 'object' || Array.isArray(value)) {
+      continue;
+    }
+    const snap = value as Record<string, unknown>;
+    const fixedIncomesByCategory: Partial<Record<IncomeCategory, MonthlyFixedCategorySnapshot>> = {};
+
+    if (
+      snap.fixedIncomesByCategory &&
+      typeof snap.fixedIncomesByCategory === 'object' &&
+      !Array.isArray(snap.fixedIncomesByCategory)
+    ) {
+      for (const [catKey, catVal] of Object.entries(snap.fixedIncomesByCategory as Record<string, unknown>)) {
+        if (!isIncomeCategory(catKey) || !catVal || typeof catVal !== 'object' || Array.isArray(catVal)) {
+          continue;
+        }
+        const entry = catVal as Record<string, unknown>;
+        const rawCount = typeof entry.count === 'number' && Number.isFinite(entry.count)
+          ? Math.max(0, Math.floor(entry.count))
+          : 0;
+        const totalNio = MoneyService.clampNonNegative(
+          MoneyService.parseDecimal(
+            typeof entry.totalNio === 'string' || typeof entry.totalNio === 'number' ? entry.totalNio : 0,
+          ),
+        ).toFixed(4);
+        fixedIncomesByCategory[catKey] = { totalNio, count: rawCount };
+      }
+    }
+
+    result[monthKey] = {
+      fixedExpensesTotalNio: MoneyService.clampNonNegative(
+        MoneyService.parseDecimal(
+          typeof snap.fixedExpensesTotalNio === 'string' || typeof snap.fixedExpensesTotalNio === 'number'
+            ? snap.fixedExpensesTotalNio
+            : 0,
+        ),
+      ).toFixed(4),
+      fixedIncomesTotalNio: MoneyService.clampNonNegative(
+        MoneyService.parseDecimal(
+          typeof snap.fixedIncomesTotalNio === 'string' || typeof snap.fixedIncomesTotalNio === 'number'
+            ? snap.fixedIncomesTotalNio
+            : 0,
+        ),
+      ).toFixed(4),
+      fixedIncomesByCategory,
+      capturedAt: sanitizeIso(snap.capturedAt, nowIso),
+    };
+  }
+
+  return result;
 }
 
 function sanitizeFixedIncomes(rawIncomes: unknown, nowIso: string): FixedIncomeItem[] {
@@ -61,6 +181,7 @@ function sanitizeFixedIncomes(rawIncomes: unknown, nowIso: string): FixedIncomeI
       name: i.name.trim(),
       amountNio: MoneyService.clampNonNegative(MoneyService.parseDecimal(i.amountNio)).toFixed(4),
       category: isIncomeCategory(i.category) ? i.category : IncomeCategory.SALARIO,
+      ...sanitizeOriginAmountMeta(i as unknown as Record<string, unknown>),
       createdAt: sanitizeIso(i.createdAt, nowIso),
       updatedAt: sanitizeIso(i.updatedAt, nowIso),
     }))
@@ -79,6 +200,7 @@ function sanitizeVariableIncomes(rawVarIncomes: unknown, nowIso: string): Variab
       amountNio: MoneyService.clampNonNegative(MoneyService.parseDecimal(v.amountNio)).toFixed(4),
       category: isIncomeCategory(v.category) ? v.category : IncomeCategory.OTROS,
       occurredAt: sanitizeIso(v.occurredAt, nowIso),
+      ...sanitizeOriginAmountMeta(v as unknown as Record<string, unknown>),
       createdAt: sanitizeIso(v.createdAt, nowIso),
       updatedAt: sanitizeIso(v.updatedAt, nowIso),
     }))
@@ -95,6 +217,7 @@ function sanitizeExpenses(rawExpenses: unknown, nowIso: string): ExpenseItem[] {
       id: typeof e.id === 'string' && e.id ? e.id : `exp-restored-${idx}`,
       name: e.name.trim(),
       amountNio: MoneyService.clampNonNegative(MoneyService.parseDecimal(e.amountNio)).toFixed(4),
+      ...sanitizeOriginAmountMeta(e as unknown as Record<string, unknown>),
       createdAt: sanitizeIso(e.createdAt, nowIso),
       updatedAt: sanitizeIso(e.updatedAt, nowIso),
     }))
@@ -114,6 +237,7 @@ function sanitizeDailyExpenses(rawDaily: unknown, nowIso: string): DailyExpenseI
       amountNio: MoneyService.clampNonNegative(MoneyService.parseDecimal(d.amountNio)).toFixed(4),
       category: d.category,
       occurredAt: sanitizeIso(d.occurredAt, nowIso),
+      ...sanitizeOriginAmountMeta(d as unknown as Record<string, unknown>),
       createdAt: sanitizeIso(d.createdAt, nowIso),
       updatedAt: sanitizeIso(d.updatedAt, nowIso),
     }))
@@ -144,6 +268,7 @@ function sanitizeGoals(rawGoals: unknown, nowIso: string): GoalItem[] {
         monthlyNio: MoneyService.clampNonNegative(MoneyService.parseDecimal(g.monthlyNio)).toFixed(4),
         savedNio: MoneyService.clampNonNegative(MoneyService.parseDecimal(g.savedNio)).toFixed(4),
         contributions,
+        ...sanitizeOriginGoalMeta(g as unknown as Record<string, unknown>),
         createdAt: sanitizeIso(g.createdAt, nowIso),
         updatedAt: sanitizeIso(g.updatedAt, nowIso),
       };
@@ -213,6 +338,7 @@ export function sanitizeV4State(raw: unknown): BudgetState | null {
     expenses: sanitizeExpenses(data.expenses, nowIso),
     dailyExpenses: sanitizeDailyExpenses(data.dailyExpenses, nowIso),
     goals: sanitizeGoals(data.goals, nowIso),
+    monthlyFixedSnapshots: sanitizeMonthlyFixedSnapshots(data.monthlyFixedSnapshots, nowIso),
   };
 }
 
@@ -237,6 +363,7 @@ export function migrateV2OrV3ToV4(raw: unknown): BudgetState | null {
     expenses: sanitizeExpenses(data.expenses, nowIso),
     dailyExpenses: data.schemaVersion === 3 ? sanitizeDailyExpenses(data.dailyExpenses, nowIso) : [],
     goals: sanitizeGoals(data.goals, nowIso),
+    monthlyFixedSnapshots: {},
   };
 }
 
@@ -305,6 +432,7 @@ export function migrateLegacyV1ToV4(rawJson: string): BudgetState | null {
       expenses,
       dailyExpenses: [],
       goals,
+      monthlyFixedSnapshots: {},
       updatedAt: nowIso,
     };
   } catch {

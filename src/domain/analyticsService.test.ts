@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AnalyticsService } from './analyticsService';
 import { EXPENSE_CATEGORIES } from './categories';
-import { shiftMonthKey } from './dateUtils';
+import { isoToLocalMonthKey, shiftMonthKey } from './dateUtils';
 import { createDefaultBudgetState } from './dtos';
 import { ExpenseCategory, IncomeCategory } from './enums';
 import { FinanceService } from './financeService';
@@ -194,5 +194,125 @@ describe('AnalyticsService - Incomes', () => {
       '2026-11',
       '2026-12',
     ]);
+  });
+});
+
+describe('AnalyticsService - P0 Historical Integrity & MTD Accuracy', () => {
+  it('excludes newly created fixed items from prior months and preserves frozen monthly snapshots', () => {
+    const novNow = new Date(2026, 10, 15, 12, 0, 0); // Nov 15, 2026
+    const novIso = novNow.toISOString();
+    let state = createDefaultBudgetState(novIso);
+
+    state =
+      FinanceService.addFixedIncome(
+        state,
+        { name: 'Salario', amountDisplay: '20000', category: IncomeCategory.SALARIO },
+        novIso,
+      ) ?? state;
+    state = FinanceService.addExpense(state, { name: 'Renta', amountDisplay: '8000' }, novIso) ?? state;
+
+    // Oct 2026 (before createdAt) must NOT show Nov's fixed income or expense
+    const octExpDashboard = AnalyticsService.calculateMonthDashboard(state, '2026-10', novNow);
+    expect(octExpDashboard.fixedTotalNio).toBe('0.0000');
+    const octIncDashboard = AnalyticsService.calculateIncomeDashboard(state, '2026-10', novNow);
+    expect(octIncDashboard.fixedTotalNio).toBe('0.0000');
+
+    // In Dec 2026, raise salary and delete rent
+    const decNow = new Date(2026, 11, 5, 12, 0, 0); // Dec 5, 2026
+    const decIso = decNow.toISOString();
+    const salaryId = state.fixedIncomes[0]!.id;
+    const rentId = state.expenses[0]!.id;
+
+    state = FinanceService.updateFixedIncomeAmount(state, salaryId, '35000', decIso);
+    state = FinanceService.deleteExpense(state, rentId, decIso);
+
+    // Nov 2026 MUST stay frozen at 20,000 income and 8,000 rent
+    const novExpAfter = AnalyticsService.calculateMonthDashboard(state, '2026-11', decNow);
+    expect(novExpAfter.fixedTotalNio).toBe('8000.0000');
+    const novIncAfter = AnalyticsService.calculateIncomeDashboard(state, '2026-11', decNow);
+    expect(novIncAfter.fixedTotalNio).toBe('20000.0000');
+    expect(novIncAfter.topCategory?.category).toBe(IncomeCategory.SALARIO);
+
+    // Dec 2026 reflects the updated amounts
+    const decExpAfter = AnalyticsService.calculateMonthDashboard(state, '2026-12', decNow);
+    expect(decExpAfter.fixedTotalNio).toBe('0.0000');
+    const decIncAfter = AnalyticsService.calculateIncomeDashboard(state, '2026-12', decNow);
+    expect(decIncAfter.fixedTotalNio).toBe('35000.0000');
+  });
+
+  it('uses fair Month-to-Date comparison for current month and returns null dailyAverageNio for future months', () => {
+    const nov10 = new Date(2026, 10, 10, 12, 0, 0); // Nov 10, 2026
+    const nowIso = nov10.toISOString();
+    let state = createDefaultBudgetState(nowIso);
+
+    // Oct 5: 1000 (inside Nov 1..10 MTD window)
+    state =
+      FinanceService.addDailyExpense(
+        state,
+        {
+          detail: 'Super Oct temprano',
+          amountDisplay: '1000',
+          category: ExpenseCategory.ALIMENTACION,
+          occurredAtIso: new Date(2026, 9, 5, 10, 0, 0).toISOString(),
+        },
+        nowIso,
+      ) ?? state;
+    // Oct 28: 5000 (outside Nov 1..10 MTD window)
+    state =
+      FinanceService.addDailyExpense(
+        state,
+        {
+          detail: 'Viaje Oct tardío',
+          amountDisplay: '5000',
+          category: ExpenseCategory.TRANSPORTE,
+          occurredAtIso: new Date(2026, 9, 28, 10, 0, 0).toISOString(),
+        },
+        nowIso,
+      ) ?? state;
+    // Nov 8: 1200 (+20% vs Oct 1..10 MTD of 1000)
+    state =
+      FinanceService.addDailyExpense(
+        state,
+        {
+          detail: 'Super Nov',
+          amountDisplay: '1200',
+          category: ExpenseCategory.ALIMENTACION,
+          occurredAtIso: new Date(2026, 10, 8, 10, 0, 0).toISOString(),
+        },
+        nowIso,
+      ) ?? state;
+
+    const currentDashboard = AnalyticsService.calculateMonthDashboard(state, '2026-11', nov10);
+    expect(currentDashboard.comparisonCutoffDay).toBe(10);
+    expect(currentDashboard.previousMonthDailyTotalNio).toBe('1000.0000');
+    expect(currentDashboard.vsPreviousMonthPct).toBe(20);
+    expect(currentDashboard.dailyAverageNio).toBe('120.0000');
+
+    // Future month must return null dailyAverageNio instead of dividing by 1
+    const futureDashboard = AnalyticsService.calculateMonthDashboard(state, '2026-12', nov10);
+    expect(futureDashboard.dailyAverageNio).toBeNull();
+    expect(futureDashboard.comparisonCutoffDay).toBeNull();
+  });
+
+  it('returns null for invalid ISO dates and ignores corrupted records in monthly totals', () => {
+    expect(isoToLocalMonthKey('invalid-date')).toBeNull();
+    const state = {
+      ...createDefaultBudgetState('2026-11-10T12:00:00.000Z'),
+      dailyExpenses: [
+        {
+          id: 'corrupt-1',
+          detail: 'Fecha rota',
+          amountNio: '999.0000',
+          category: ExpenseCategory.ALIMENTACION,
+          occurredAt: 'not-a-date',
+          createdAt: '2026-11-10T12:00:00.000Z',
+          updatedAt: '2026-11-10T12:00:00.000Z',
+        },
+      ],
+    };
+
+    expect(AnalyticsService.calculateMonthDailyTotalNio(state.dailyExpenses, '2026-11')).toBe('0.0000');
+    const summary = FinanceService.calculateSummary(state, new Date(2026, 10, 10, 12, 0, 0));
+    expect(summary.totalDailyExpensesNio).toBe('0.0000');
   });
 });

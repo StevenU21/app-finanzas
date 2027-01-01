@@ -57,6 +57,7 @@ describe('BackupService', () => {
 
     expect(parsed.state.schemaVersion).toBe(4);
     expect(parsed.state.displayCurrency).toBe(CurrencyCode.USD);
+    expect(parsed.state.exchangeRateNioPerUsd).toBe('36.6243');
     expect(parsed.state.theme).toBe(ThemeMode.DARK);
     expect(parsed.state.fixedIncomes[0]?.amountNio).toBe('25000.0000');
     expect(parsed.state.variableIncomes[0]?.amountNio).toBe('1500.5000');
@@ -77,7 +78,7 @@ describe('BackupService', () => {
     const legacyV3 = JSON.stringify({
       schemaVersion: 3,
       displayCurrency: 'NIO',
-      exchangeRateNioPerUsd: '36.62',
+      exchangeRateNioPerUsd: '36.6243',
       incomeNio: '18500.0000',
       expenses: [
         {
@@ -108,7 +109,7 @@ describe('BackupService', () => {
     const missingThemeV4 = JSON.stringify({
       schemaVersion: 4,
       displayCurrency: 'NIO',
-      exchangeRateNioPerUsd: '36.62',
+      exchangeRateNioPerUsd: '36.6243',
       fixedIncomes: [],
       variableIncomes: [],
       expenses: [],
@@ -126,7 +127,7 @@ describe('BackupService', () => {
       schemaVersion: 4,
       displayCurrency: 'NIO',
       theme: 'purple-neon',
-      exchangeRateNioPerUsd: '36.62',
+      exchangeRateNioPerUsd: '36.6243',
       fixedIncomes: [],
       variableIncomes: [],
       expenses: [],

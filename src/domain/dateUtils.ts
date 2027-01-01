@@ -38,12 +38,20 @@ export function toLocalMonthKey(date: Date): string {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`;
 }
 
-export function isoToLocalMonthKey(iso: string, fallbackNow: Date = new Date()): string {
+export function isoToLocalMonthKey(iso: string): string | null {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) {
-    return toLocalMonthKey(fallbackNow);
+    return null;
   }
   return toLocalMonthKey(parsed);
+}
+
+export function isoToLocalDayOfMonth(iso: string): number | null {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed.getDate();
 }
 
 export function shiftMonthKey(monthKey: string, deltaMonths: number): string {
@@ -107,5 +115,5 @@ export function getDaysElapsedInMonth(monthKey: string, now: Date = new Date()):
     // Day 0 of next month gives total days in this month
     return new Date(year, monthIndex + 1, 0).getDate();
   }
-  return 1;
+  return 0;
 }

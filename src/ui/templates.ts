@@ -500,10 +500,18 @@ export function buildAnalyticsDashboardHtml(
     const color = isUp ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400';
     const icon = isUp ? 'trending-up' : 'trending-down';
     const sign = isUp ? '+' : '';
+    const comparisonLabel =
+      dashboard.comparisonCutoffDay !== null
+        ? `${sign}${pct}% (al día ${dashboard.comparisonCutoffDay})`
+        : `${sign}${pct}% vs ant.`;
+    const comparisonTitle =
+      dashboard.comparisonCutoffDay !== null
+        ? ` title="Comparado del día 1 al ${dashboard.comparisonCutoffDay} del mes anterior"`
+        : '';
     return `
-      <span class="inline-flex items-center gap-0.5 text-[10px] font-bold ${color}">
+      <span${comparisonTitle} class="inline-flex items-center gap-0.5 text-[10px] font-bold ${color}">
         <i data-lucide="${icon}" class="w-3 h-3"></i>
-        ${sign}${pct}% vs ant.
+        ${comparisonLabel}
       </span>
     `;
   })();
@@ -611,11 +619,17 @@ export function buildAnalyticsDashboardHtml(
 
       <div class="bg-white dark:bg-slate-900 p-3 lg:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
         <span class="text-[10px] lg:text-xs font-semibold text-slate-400 uppercase block">Prom / Día</span>
-        <span class="text-sm lg:text-xl font-extrabold text-slate-900 dark:text-slate-100 block truncate">${escapeHTML(MoneyService.formatDisplay(dashboard.dailyAverageNio, state.displayCurrency, rate, true))}</span>
+        <span class="text-sm lg:text-xl font-extrabold text-slate-900 dark:text-slate-100 block truncate">${
+          dashboard.dailyAverageNio !== null
+            ? escapeHTML(MoneyService.formatDisplay(dashboard.dailyAverageNio, state.displayCurrency, rate, true))
+            : '—'
+        }</span>
         <span class="text-[10px] lg:text-xs text-slate-400 block truncate">${
-          dashboard.topCategory
-            ? `Top: ${escapeHTML(CATEGORY_META_MAP[dashboard.topCategory.category].label)}`
-            : 'Sin categoría top'
+          dashboard.dailyAverageNio === null
+            ? 'Mes futuro'
+            : dashboard.topCategory
+              ? `Top: ${escapeHTML(CATEGORY_META_MAP[dashboard.topCategory.category].label)}`
+              : 'Sin categoría top'
         }</span>
       </div>
     </div>
@@ -723,10 +737,18 @@ export function buildIncomeAnalyticsDashboardHtml(
     const color = isUp ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400';
     const icon = isUp ? 'trending-up' : 'trending-down';
     const sign = isUp ? '+' : '';
+    const comparisonLabel =
+      dashboard.comparisonCutoffDay !== null
+        ? `${sign}${pct}% (al día ${dashboard.comparisonCutoffDay})`
+        : `${sign}${pct}% vs ant.`;
+    const comparisonTitle =
+      dashboard.comparisonCutoffDay !== null
+        ? ` title="Comparado del día 1 al ${dashboard.comparisonCutoffDay} del mes anterior"`
+        : '';
     return `
-      <span class="inline-flex items-center gap-0.5 text-[10px] font-bold ${color}">
+      <span${comparisonTitle} class="inline-flex items-center gap-0.5 text-[10px] font-bold ${color}">
         <i data-lucide="${icon}" class="w-3 h-3"></i>
-        ${sign}${pct}% vs ant.
+        ${comparisonLabel}
       </span>
     `;
   })();
@@ -990,6 +1012,7 @@ export function buildGoalsListHtml(state: BudgetState): string {
         : 0;
       const calc = FinanceService.calculateGoalTime(goal.targetNio, goal.monthlyNio, goal.savedNio);
       const isDone = calc.completed;
+      const canContribute = MoneyService.parseDecimal(goal.monthlyNio).greaterThan(0);
       const remainingNio = Decimal.max(0, targetDec.minus(savedDec));
       const monthlyInputVal = MoneyService.formatInputValue(goal.monthlyNio, state.displayCurrency, rate);
 
@@ -1041,8 +1064,10 @@ export function buildGoalsListHtml(state: BudgetState): string {
               </div>
               ${
                 !isDone
-                  ? `<button type="button" data-action="add-goal-month" data-id="${escapeHTML(goal.id)}"
-                      class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-700 text-white text-[11px] font-bold rounded-xl shadow-xs shrink-0 flex items-center gap-1 cursor-pointer">
+                  ? `<button type="button" id="btn-goal-abonar-${escapeHTML(goal.id)}" data-action="add-goal-month" data-id="${escapeHTML(goal.id)}"
+                      ${canContribute ? '' : 'disabled'}
+                      title="${canContribute ? 'Abonar cuota mensual' : 'Define una cuota mensual mayor a 0'}"
+                      class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11px] font-bold rounded-xl shadow-xs shrink-0 flex items-center gap-1 cursor-pointer">
                       <i data-lucide="plus" class="w-3 h-3"></i>
                       Abonar
                     </button>`

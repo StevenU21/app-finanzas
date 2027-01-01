@@ -104,6 +104,8 @@ export class AppController {
   private openModals = new Set<ModalId>();
   private pendingImportState: BudgetState | null = null;
   private toastTimer: number | undefined;
+  private debouncedSaveTimer: number | undefined;
+  private pendingDebouncedState: BudgetState | null = null;
 
   constructor(
     initialState: BudgetState,
@@ -113,6 +115,10 @@ export class AppController {
   }
 
   init(): void {
+    const snapshotted = FinanceService.captureMonthFixedSnapshot(this.state);
+    if (snapshotted !== this.state) {
+      this.persistAndSetState(snapshotted);
+    }
     this.bindEvents();
     this.renderAll();
     renderIcons();
@@ -135,26 +141,70 @@ export class AppController {
     return false;
   }
 
+  private reportSaveOutcome(savePromise: Promise<{ readonly ok: true } | { readonly ok: false; readonly error: string }>): void {
+    void savePromise.then((result) => {
+      if (!result.ok) {
+        this.showToast('No se pudieron guardar los cambios. Revisa tu almacenamiento o exporta un respaldo.', true);
+      }
+    });
+  }
+
   private persistAndSetState(nextState: BudgetState): void {
+    if (this.debouncedSaveTimer !== undefined) {
+      window.clearTimeout(this.debouncedSaveTimer);
+      this.debouncedSaveTimer = undefined;
+    }
+    this.pendingDebouncedState = null;
     this.state = nextState;
-    void this.repository.save(nextState);
+    this.reportSaveOutcome(this.repository.save(nextState));
+  }
+
+  private scheduleDebouncedSave(nextState: BudgetState): void {
+    this.state = nextState;
+    this.pendingDebouncedState = nextState;
+    if (this.debouncedSaveTimer !== undefined) {
+      window.clearTimeout(this.debouncedSaveTimer);
+    }
+    this.debouncedSaveTimer = window.setTimeout(() => {
+      this.flushPendingSave();
+    }, 250);
+  }
+
+  private flushPendingSave(): void {
+    if (this.debouncedSaveTimer !== undefined) {
+      window.clearTimeout(this.debouncedSaveTimer);
+      this.debouncedSaveTimer = undefined;
+    }
+    if (this.pendingDebouncedState) {
+      const toSave = this.pendingDebouncedState;
+      this.pendingDebouncedState = null;
+      this.reportSaveOutcome(this.repository.save(toSave));
+    }
   }
 
   private bindEvents(): void {
     const syncCurrentMonthIfRolledOver = () => {
-      const latestKey = toLocalMonthKey(new Date());
+      const now = new Date();
+      const latestKey = toLocalMonthKey(now);
       if (latestKey !== this.lastKnownCurrentMonthKey) {
         if (this.selectedMonthKey === this.lastKnownCurrentMonthKey) {
           this.selectedMonthKey = latestKey;
         }
         this.lastKnownCurrentMonthKey = latestKey;
+        const snapshotted = FinanceService.captureMonthFixedSnapshot(this.state, now);
+        if (snapshotted !== this.state) {
+          this.persistAndSetState(snapshotted);
+        }
         this.renderAll();
       }
     };
 
     window.addEventListener('focus', syncCurrentMonthIfRolledOver);
+    window.addEventListener('pagehide', () => this.flushPendingSave());
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'hidden') {
+        this.flushPendingSave();
+      } else if (document.visibilityState === 'visible') {
         syncCurrentMonthIfRolledOver();
       }
     });
@@ -476,6 +526,44 @@ export class AppController {
       }
     });
 
+    document.addEventListener('focusout', (event) => {
+      const target = event.target as HTMLInputElement | null;
+      if (!target) {
+        return;
+      }
+      const action = target.dataset.action;
+      const id = target.dataset.id;
+      if (!id || (action !== 'update-fixed-income' && action !== 'update-expense' && action !== 'update-goal-monthly')) {
+        return;
+      }
+
+      if (MoneyService.tryParseNonNegative(target.value) !== null) {
+        this.flushPendingSave();
+        return;
+      }
+
+      const rate = MoneyService.parseDecimal(this.state.exchangeRateNioPerUsd);
+      if (action === 'update-fixed-income') {
+        const item = this.state.fixedIncomes.find((i) => i.id === id);
+        if (item) {
+          target.value = MoneyService.formatInputValue(item.amountNio, this.state.displayCurrency, rate);
+          this.showToast('Se mantuvo el monto anterior (valor vacío o inválido)', true);
+        }
+      } else if (action === 'update-expense') {
+        const item = this.state.expenses.find((e) => e.id === id);
+        if (item) {
+          target.value = MoneyService.formatInputValue(item.amountNio, this.state.displayCurrency, rate);
+          this.showToast('Se mantuvo el monto anterior (valor vacío o inválido)', true);
+        }
+      } else if (action === 'update-goal-monthly') {
+        const goal = this.state.goals.find((g) => g.id === id);
+        if (goal) {
+          target.value = MoneyService.formatInputValue(goal.monthlyNio, this.state.displayCurrency, rate);
+          this.showToast('Se mantuvo la cuota anterior (valor vacío o inválido)', true);
+        }
+      }
+    });
+
     const varIncomeForm = byId<HTMLFormElement>('variable-income-form');
     varIncomeForm.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -497,7 +585,7 @@ export class AppController {
       }
 
       const addedDetail = detailInput.value.trim();
-      this.selectedMonthKey = isoToLocalMonthKey(occurredAtIso);
+      this.selectedMonthKey = isoToLocalMonthKey(occurredAtIso) ?? toLocalMonthKey(new Date());
       varIncomeForm.reset();
 
       this.closeModal(ModalId.ADD_VARIABLE_INCOME);
@@ -557,7 +645,7 @@ export class AppController {
       }
 
       const addedDetail = detailInput.value.trim();
-      this.selectedMonthKey = isoToLocalMonthKey(occurredAtIso);
+      this.selectedMonthKey = isoToLocalMonthKey(occurredAtIso) ?? toLocalMonthKey(new Date());
       dailyExpenseForm.reset();
 
       this.closeModal(ModalId.ADD_DAILY_EXPENSE);
@@ -782,6 +870,10 @@ export class AppController {
     }
 
     this.activeTab = tabName;
+    if (tabName === TabId.ANALISIS) {
+      this.renderAnalyticsSection();
+      renderIcons();
+    }
     this.updateNavigationUI(tabName, animClass);
 
     const mainEl = document.querySelector('main');
@@ -834,9 +926,27 @@ export class AppController {
     this.openModals.delete(id);
   }
 
-  private showToast(message: string): void {
+  private showToast(message: string, isError = false): void {
     const toast = byId('toast');
+    const pill = document.getElementById('toast-pill');
+    const okIcon = document.getElementById('toast-icon-ok');
+    const errIcon = document.getElementById('toast-icon-err');
     byId('toast-msg').textContent = message;
+
+    if (okIcon) {
+      okIcon.classList.toggle('hidden', isError);
+      okIcon.classList.toggle('flex', !isError);
+    }
+    if (errIcon) {
+      errIcon.classList.toggle('hidden', !isError);
+      errIcon.classList.toggle('flex', isError);
+    }
+    if (pill) {
+      pill.classList.toggle('border-rose-500/50', isError);
+      pill.classList.toggle('border-transparent', !isError);
+      pill.classList.toggle('dark:border-slate-700', !isError);
+    }
+
     toast.classList.remove('-translate-y-10', 'opacity-0');
 
     if (this.toastTimer !== undefined) {
@@ -844,7 +954,7 @@ export class AppController {
     }
     this.toastTimer = window.setTimeout(() => {
       toast.classList.add('-translate-y-10', 'opacity-0');
-    }, 2500);
+    }, isError ? 3600 : 2500);
   }
 
   private handleSetCurrency(currency: CurrencyCode): void {
@@ -865,12 +975,13 @@ export class AppController {
   }
 
   private handleUpdateFixedIncomeAmount(id: string, val: string): void {
+    if (MoneyService.tryParseNonNegative(val) === null) {
+      return;
+    }
     const nextState = FinanceService.updateFixedIncomeAmount(this.state, id, val);
-    this.persistAndSetState(nextState);
+    this.scheduleDebouncedSave(nextState);
     const summary = FinanceService.calculateSummary(nextState);
     this.updateSummaryUI(summary);
-    this.renderAnalyticsSection();
-    renderIcons();
 
     const updated = nextState.fixedIncomes.find((i) => i.id === id);
     const pctEl = document.getElementById(`finc-pct-${id}`);
@@ -894,12 +1005,13 @@ export class AppController {
   }
 
   private handleUpdateExpenseAmount(id: string, val: string): void {
+    if (MoneyService.tryParseNonNegative(val) === null) {
+      return;
+    }
     const nextState = FinanceService.updateExpenseAmount(this.state, id, val);
-    this.persistAndSetState(nextState);
+    this.scheduleDebouncedSave(nextState);
     const summary = FinanceService.calculateSummary(nextState);
     this.updateSummaryUI(summary);
-    this.renderAnalyticsSection();
-    renderIcons();
 
     const updated = nextState.expenses.find((e) => e.id === id);
     const pctEl = document.getElementById(`exp-pct-${id}`);
@@ -922,8 +1034,11 @@ export class AppController {
   }
 
   private handleUpdateGoalMonthly(id: string, val: string): void {
+    if (MoneyService.tryParseNonNegative(val) === null) {
+      return;
+    }
     const nextState = FinanceService.updateGoalMonthly(this.state, id, val);
-    this.persistAndSetState(nextState);
+    this.scheduleDebouncedSave(nextState);
     this.updateSummaryUI();
 
     const updated = nextState.goals.find((g) => g.id === id);
@@ -931,14 +1046,23 @@ export class AppController {
       const calc = FinanceService.calculateGoalTime(updated.targetNio, updated.monthlyNio, updated.savedNio);
       const timeEl = document.getElementById(`time-label-${id}`);
       const dateEl = document.getElementById(`date-label-${id}`);
+      const abonarBtn = document.getElementById(`btn-goal-abonar-${id}`) as HTMLButtonElement | null;
       if (timeEl) timeEl.textContent = calc.label;
       if (dateEl) dateEl.textContent = calc.dateLabel;
+      if (abonarBtn) {
+        const canContribute = MoneyService.parseDecimal(updated.monthlyNio).greaterThan(0);
+        abonarBtn.disabled = !canContribute;
+        abonarBtn.title = canContribute
+          ? 'Abonar cuota mensual'
+          : 'Define una cuota mensual mayor a 0';
+      }
     }
   }
 
   private handleAddGoalMonth(id: string): void {
     const result = FinanceService.addMonthSavingToGoal(this.state, id);
     if (!result) {
+      this.showToast('Define una cuota mensual mayor a 0 para abonar', true);
       return;
     }
 
@@ -1115,6 +1239,7 @@ export class AppController {
   }
 
   private async handleExportBackup(): Promise<void> {
+    this.flushPendingSave();
     try {
       const filename = BackupService.buildBackupFilename(new Date());
       const json = BackupService.serializeBackup(this.state);
@@ -1367,7 +1492,17 @@ export class AppController {
     byId('summary-expenses-pct').textContent = `${summary.expensePct}%`;
     byId('summary-daily-pct').textContent = `${summary.dailyPct}%`;
     byId('summary-goals-pct').textContent = `${summary.goalsPct}%`;
-    byId('percent-allocated').textContent = `${summary.allocatedPct}% usado`;
+
+    const percentAllocatedEl = byId('percent-allocated');
+    if (summary.isExceeded) {
+      percentAllocatedEl.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300';
+      percentAllocatedEl.textContent = MoneyService.parseDecimal(summary.totalIncomeNio).isZero()
+        ? 'Sin ingresos'
+        : `${summary.allocatedPct}% usado`;
+    } else {
+      percentAllocatedEl.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-emerald-300';
+      percentAllocatedEl.textContent = `${summary.allocatedPct}% usado`;
+    }
 
     byId('bar-expenses').style.width = `${summary.barExpWidth}%`;
     byId('bar-daily').style.width = `${summary.barDailyWidth}%`;

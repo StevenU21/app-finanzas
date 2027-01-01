@@ -45,6 +45,27 @@ export const MoneyService = {
     }
   },
 
+  tryParseNonNegative(raw: string | number | null | undefined): Decimal | null {
+    if (raw === null || raw === undefined) {
+      return null;
+    }
+
+    const normalized = typeof raw === 'number' ? String(raw) : raw.trim().replace(/,/g, '');
+    if (normalized === '') {
+      return null;
+    }
+
+    try {
+      const parsed = new Decimal(normalized);
+      if (!parsed.isFinite() || parsed.isNegative()) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  },
+
   clampNonNegative(value: Decimal): Decimal {
     return value.isNegative() ? ZERO : value;
   },

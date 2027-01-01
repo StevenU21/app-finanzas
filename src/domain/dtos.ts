@@ -1,12 +1,27 @@
 import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
 
-export const DEFAULT_EXCHANGE_RATE_NIO_PER_USD = '36.62';
+export const DEFAULT_EXCHANGE_RATE_NIO_PER_USD = '36.6243';
+
+export interface MonthlyFixedCategorySnapshot {
+  readonly totalNio: string;
+  readonly count: number;
+}
+
+export interface MonthlyFixedSnapshot {
+  readonly fixedExpensesTotalNio: string;
+  readonly fixedIncomesTotalNio: string;
+  readonly fixedIncomesByCategory: Readonly<Partial<Record<IncomeCategory, MonthlyFixedCategorySnapshot>>>;
+  readonly capturedAt: string;
+}
 
 export interface FixedIncomeItem {
   readonly id: string;
   readonly name: string;
   readonly amountNio: string;
   readonly category: IncomeCategory;
+  readonly originalCurrency?: CurrencyCode;
+  readonly originalAmount?: string;
+  readonly recordedExchangeRate?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -17,6 +32,9 @@ export interface VariableIncomeItem {
   readonly amountNio: string;
   readonly category: IncomeCategory;
   readonly occurredAt: string;
+  readonly originalCurrency?: CurrencyCode;
+  readonly originalAmount?: string;
+  readonly recordedExchangeRate?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -25,6 +43,9 @@ export interface ExpenseItem {
   readonly id: string;
   readonly name: string;
   readonly amountNio: string;
+  readonly originalCurrency?: CurrencyCode;
+  readonly originalAmount?: string;
+  readonly recordedExchangeRate?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -35,6 +56,9 @@ export interface DailyExpenseItem {
   readonly amountNio: string;
   readonly category: ExpenseCategory;
   readonly occurredAt: string;
+  readonly originalCurrency?: CurrencyCode;
+  readonly originalAmount?: string;
+  readonly recordedExchangeRate?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -52,6 +76,10 @@ export interface GoalItem {
   readonly monthlyNio: string;
   readonly savedNio: string;
   readonly contributions: readonly GoalContribution[];
+  readonly originalCurrency?: CurrencyCode;
+  readonly originalTarget?: string;
+  readonly originalMonthly?: string;
+  readonly recordedExchangeRate?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -66,6 +94,7 @@ export interface BudgetState {
   readonly expenses: readonly ExpenseItem[];
   readonly dailyExpenses: readonly DailyExpenseItem[];
   readonly goals: readonly GoalItem[];
+  readonly monthlyFixedSnapshots: Readonly<Record<string, MonthlyFixedSnapshot>>;
   readonly updatedAt: string;
 }
 
@@ -154,8 +183,9 @@ export interface MonthDashboardData {
   readonly goalContributionsNio: string;
   readonly combinedTotalNio: string;
   readonly transactionCount: number;
-  readonly dailyAverageNio: string;
+  readonly dailyAverageNio: string | null;
   readonly previousMonthDailyTotalNio: string;
+  readonly comparisonCutoffDay: number | null;
   readonly vsPreviousMonthPct: number | null;
   readonly topCategory: CategoryBreakdownItem | null;
   readonly categories: readonly CategoryBreakdownItem[];
@@ -189,6 +219,7 @@ export interface IncomeDashboardData {
   readonly transactionCount: number;
   readonly fixedCount: number;
   readonly previousMonthVariableTotalNio: string;
+  readonly comparisonCutoffDay: number | null;
   readonly vsPreviousMonthPct: number | null;
   readonly topCategory: IncomeCategoryBreakdownItem | null;
   readonly categories: readonly IncomeCategoryBreakdownItem[];
@@ -207,6 +238,7 @@ export function createDefaultBudgetState(nowIso: string = new Date().toISOString
     expenses: [],
     dailyExpenses: [],
     goals: [],
+    monthlyFixedSnapshots: {},
     updatedAt: nowIso,
   };
 }

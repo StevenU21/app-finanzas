@@ -21,20 +21,20 @@ describe('MoneyService', () => {
     const summary = FinanceService.calculateSummary(state);
     expect(summary.totalExpensesNio).toBe('0.3000');
     expect(summary.remainingNio).toBe('0.7000');
-    expect(MoneyService.formatDisplay(summary.totalExpensesNio, CurrencyCode.NIO, new Decimal('36.62'))).toBe('C$ 0.3');
+    expect(MoneyService.formatDisplay(summary.totalExpensesNio, CurrencyCode.NIO, new Decimal('36.6243'))).toBe('C$ 0.3');
   });
 
   it('preserves USD -> NIO -> USD round-trip conversion and updates display when rate changes', () => {
-    const rate = new Decimal('36.62');
+    const rate = new Decimal('36.6243');
     const baseNio = MoneyService.toBaseNio(new Decimal('100'), CurrencyCode.USD, rate);
-    expect(baseNio).toBe('3662.0000');
+    expect(baseNio).toBe('3662.4300');
 
     const roundTripUsd = MoneyService.fromBaseNio(baseNio, CurrencyCode.USD, rate);
     expect(roundTripUsd.toFixed(2)).toBe('100.00');
     expect(MoneyService.formatInputValue(baseNio, CurrencyCode.USD, rate)).toBe('100');
 
     const newRate = new Decimal('40');
-    expect(MoneyService.formatDisplay(baseNio, CurrencyCode.USD, newRate)).toBe('$ 91.55');
+    expect(MoneyService.formatDisplay(baseNio, CurrencyCode.USD, newRate)).toBe('$ 91.56');
   });
 });
 
@@ -43,6 +43,7 @@ describe('FinanceService', () => {
     const refNow = new Date(2026, 11, 27, 12, 0, 0);
     const state = createDefaultBudgetState(refNow.toISOString());
 
+    expect(state.exchangeRateNioPerUsd).toBe('36.6243');
     expect(state.fixedIncomes).toEqual([]);
     expect(state.variableIncomes).toEqual([]);
     expect(state.expenses).toEqual([]);
@@ -155,7 +156,7 @@ describe('FinanceService', () => {
         nowIso,
       ) ?? state;
 
-    // Variable income in Nov 2026 ($100 * 36.62 = 3662 NIO)
+    // Variable income in Nov 2026 ($100 * 36.6243 = 3662.4300 NIO)
     state = FinanceService.setCurrency(state, CurrencyCode.USD, nowIso);
     state =
       FinanceService.addVariableIncome(
@@ -182,7 +183,7 @@ describe('FinanceService', () => {
         nowIso,
       ) ?? state;
 
-    // Daily expense in Nov 2026 ($10 * 36.62 = 366.2000 NIO)
+    // Daily expense in Nov 2026 ($10 * 36.6243 = 366.2430 NIO)
     state =
       FinanceService.addDailyExpense(
         state,
@@ -197,9 +198,80 @@ describe('FinanceService', () => {
 
     const summary = FinanceService.calculateSummary(state, refNow);
     expect(summary.totalFixedIncomeNio).toBe('10000.0000');
-    expect(summary.totalVariableIncomeNio).toBe('3662.0000');
-    expect(summary.totalIncomeNio).toBe('13662.0000');
-    expect(summary.totalDailyExpensesNio).toBe('366.2000');
-    expect(summary.remainingNio).toBe('13295.8000');
+    expect(summary.totalVariableIncomeNio).toBe('3662.4300');
+    expect(summary.totalIncomeNio).toBe('13662.4300');
+    expect(summary.totalDailyExpensesNio).toBe('366.2430');
+    expect(summary.remainingNio).toBe('13296.1870');
+  });
+
+  it('validates strict non-negative parsing via tryParseNonNegative', () => {
+    expect(MoneyService.tryParseNonNegative('')).toBeNull();
+    expect(MoneyService.tryParseNonNegative('   ')).toBeNull();
+    expect(MoneyService.tryParseNonNegative('-10')).toBeNull();
+    expect(MoneyService.tryParseNonNegative('abc')).toBeNull();
+    expect(MoneyService.tryParseNonNegative(null)).toBeNull();
+    expect(MoneyService.tryParseNonNegative('0')?.toFixed(2)).toBe('0.00');
+    expect(MoneyService.tryParseNonNegative('25.5')?.toFixed(2)).toBe('25.50');
+  });
+
+  it('reports real allocatedPct above 100% while capping visual bar widths', () => {
+    const refNow = new Date(2026, 5, 15, 12, 0, 0);
+    const nowIso = refNow.toISOString();
+    let state = FinanceService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+    state =
+      FinanceService.addFixedIncome(
+        state,
+        { name: 'Salario', amountDisplay: '1000', category: IncomeCategory.SALARIO },
+        nowIso,
+      ) ?? state;
+    state = FinanceService.addExpense(state, { name: 'Renta', amountDisplay: '1200' }, nowIso) ?? state;
+    state =
+      FinanceService.addDailyExpense(
+        state,
+        {
+          detail: 'Super',
+          amountDisplay: '550',
+          category: ExpenseCategory.ALIMENTACION,
+          occurredAtIso: nowIso,
+        },
+        nowIso,
+      ) ?? state;
+
+    const summary = FinanceService.calculateSummary(state, refNow);
+    expect(summary.allocatedPct).toBe('175');
+    expect(summary.isExceeded).toBe(true);
+    expect(summary.barExpWidth + summary.barDailyWidth + summary.barGoalsWidth).toBeLessThanOrEqual(100);
+  });
+
+  it('records original currency metadata, ignores blank inline updates, and clears snapshots on reset', () => {
+    const novDate = new Date(2026, 10, 10, 12, 0, 0);
+    const novIso = novDate.toISOString();
+    let state = FinanceService.setCurrency(createDefaultBudgetState(novIso), CurrencyCode.USD, novIso);
+    state =
+      FinanceService.addFixedIncome(
+        state,
+        { name: 'Consultoría', amountDisplay: '500', category: IncomeCategory.FREELANCE },
+        novIso,
+      ) ?? state;
+    state = FinanceService.addExpense(state, { name: 'Hosting', amountDisplay: '20' }, novIso) ?? state;
+
+    const inc = state.fixedIncomes[0]!;
+    const exp = state.expenses[0]!;
+    expect(inc.originalCurrency).toBe(CurrencyCode.USD);
+    expect(inc.originalAmount).toBe('500');
+    expect(inc.recordedExchangeRate).toBe('36.6243');
+    expect(state.monthlyFixedSnapshots['2026-11']).toBeDefined();
+
+    // Blank inline update must be a no-op (never silently resets to 0)
+    expect(FinanceService.updateFixedIncomeAmount(state, inc.id, '', novIso)).toBe(state);
+    expect(FinanceService.updateExpenseAmount(state, exp.id, '   ', novIso)).toBe(state);
+
+    // Adding a second item produces a distinct ID
+    const stateWithTwo =
+      FinanceService.addExpense(state, { name: 'Dominio', amountDisplay: '15' }, novIso) ?? state;
+    expect(stateWithTwo.expenses[0]?.id).not.toBe(stateWithTwo.expenses[1]?.id);
+
+    const reset = FinanceService.resetBudget(stateWithTwo, novIso);
+    expect(reset.monthlyFixedSnapshots).toEqual({});
   });
 });
