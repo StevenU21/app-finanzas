@@ -3,6 +3,11 @@ export enum CurrencyCode {
   USD = 'USD',
 }
 
+export enum ThemeMode {
+  LIGHT = 'light',
+  DARK = 'dark',
+}
+
 export enum TabId {
   RESUMEN = 'resumen',
   INGRESOS = 'ingresos',

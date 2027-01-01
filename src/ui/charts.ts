@@ -75,7 +75,7 @@ function renderColumnChartSvg(
   const gridLines = [0.25, 0.5, 0.75, 1]
     .map((ratio) => {
       const y = baselineY - chartHeight * ratio;
-      return `<line x1="${padX}" y1="${y.toFixed(1)}" x2="${width - padX}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3 3" />`;
+      return `<line x1="${padX}" y1="${y.toFixed(1)}" x2="${width - padX}" y2="${y.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="3 3" />`;
     })
     .join('');
 
@@ -103,19 +103,19 @@ function renderColumnChartSvg(
           .join('');
       } else {
         totalBarHeight = 3;
-        barsSvg = `<rect x="${barX.toFixed(1)}" y="${(baselineY - 3).toFixed(1)}" width="${barWidth.toFixed(1)}" height="3" rx="1.5" fill="${isSelected ? '#94a3b8' : '#e2e8f0'}" />`;
+        barsSvg = `<rect x="${barX.toFixed(1)}" y="${(baselineY - 3).toFixed(1)}" width="${barWidth.toFixed(1)}" height="3" rx="1.5" fill="${isSelected ? 'var(--chart-empty-selected)' : 'var(--chart-empty)'}" />`;
       }
 
       const valueLabel = formatCompactChartValue(slot.total, currency, rate);
       const valueY = Math.max(12, baselineY - totalBarHeight - 6);
-      const monthLabelColor = isSelected ? '#0f172a' : '#64748b';
+      const monthLabelColor = isSelected ? 'var(--chart-text-strong)' : 'var(--chart-text-muted)';
       const monthLabelWeight = isSelected ? '700' : '500';
-      const valueColor = isSelected ? '#0f172a' : '#64748b';
+      const valueColor = isSelected ? 'var(--chart-text-strong)' : 'var(--chart-text-muted)';
 
       return `
         <g data-action="select-analytics-month" data-month="${escapeAttr(slot.monthKey)}" class="cursor-pointer">
           <rect x="${(padX + slotWidth * index).toFixed(1)}" y="0" width="${slotWidth.toFixed(1)}" height="${height}" fill="transparent" />
-          ${isSelected ? `<rect x="${(barX - 4).toFixed(1)}" y="${padTop - 4}" width="${(barWidth + 8).toFixed(1)}" height="${chartHeight + 8}" rx="8" fill="#f1f5f9" />` : ''}
+          ${isSelected ? `<rect x="${(barX - 4).toFixed(1)}" y="${padTop - 4}" width="${(barWidth + 8).toFixed(1)}" height="${chartHeight + 8}" rx="8" fill="var(--chart-highlight)" />` : ''}
           ${barsSvg}
           <text x="${centerX.toFixed(1)}" y="${valueY.toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="${isSelected ? '800' : '600'}" fill="${valueColor}">${escapeAttr(valueLabel)}</text>
           <text x="${centerX.toFixed(1)}" y="${(height - 12).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="${monthLabelWeight}" fill="${monthLabelColor}">${escapeAttr(slot.shortLabel)}</text>
@@ -127,7 +127,7 @@ function renderColumnChartSvg(
   return `
     <svg viewBox="0 0 ${width} ${height}" class="w-full h-auto select-none" role="img" aria-label="${escapeAttr(ariaLabel)}">
       ${gridLines}
-      <line x1="${padX}" y1="${baselineY}" x2="${width - padX}" y2="${baselineY}" stroke="#cbd5e1" stroke-width="1" />
+      <line x1="${padX}" y1="${baselineY}" x2="${width - padX}" y2="${baselineY}" stroke="var(--chart-axis)" stroke-width="1" />
       ${columns}
     </svg>
   `;
@@ -163,17 +163,17 @@ function renderDonutChartSvg(
       })
       .join('');
   } else {
-    segmentsSvg = `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="transparent" stroke="#e2e8f0" stroke-width="${strokeWidth}" />`;
+    segmentsSvg = `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="transparent" stroke="var(--chart-empty)" stroke-width="${strokeWidth}" />`;
   }
 
   const centerAmount = MoneyService.formatDisplay(totalNio, currency, rate, true);
 
   return `
     <svg viewBox="0 0 ${size} ${size}" class="w-32 h-32 shrink-0 select-none" role="img" aria-label="${escapeAttr(ariaLabel)}">
-      <circle cx="${cx}" cy="${cy}" r="${radius}" fill="transparent" stroke="#f1f5f9" stroke-width="${strokeWidth}" />
+      <circle cx="${cx}" cy="${cy}" r="${radius}" fill="transparent" stroke="var(--chart-donut-track)" stroke-width="${strokeWidth}" />
       ${segmentsSvg}
-      <text x="${cx}" y="${cy - 6}" text-anchor="middle" font-size="9" font-weight="600" fill="#94a3b8">TOTAL MES</text>
-      <text x="${cx}" y="${cy + 10}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#0f172a">${escapeAttr(centerAmount)}</text>
+      <text x="${cx}" y="${cy - 6}" text-anchor="middle" font-size="9" font-weight="600" fill="var(--chart-text-muted)">TOTAL MES</text>
+      <text x="${cx}" y="${cy + 10}" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--chart-text-strong)">${escapeAttr(centerAmount)}</text>
     </svg>
   `;
 }

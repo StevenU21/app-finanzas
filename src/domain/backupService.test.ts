@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BackupService } from './backupService';
 import { createDefaultBudgetState } from './dtos';
-import { CurrencyCode, ExpenseCategory, IncomeCategory } from './enums';
+import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
 import { FinanceService } from './financeService';
 
 describe('BackupService', () => {
@@ -47,6 +47,7 @@ describe('BackupService', () => {
     const goalId = state.goals[0]?.id ?? '';
     state = FinanceService.addMonthSavingToGoal(state, goalId, nowIso)?.state ?? state;
     state = FinanceService.setCurrency(state, CurrencyCode.USD, nowIso);
+    state = FinanceService.setTheme(state, ThemeMode.DARK, nowIso);
 
     const json = BackupService.serializeBackup(state, nowIso);
     const parsed = BackupService.parseAndValidateBackup(json);
@@ -56,6 +57,7 @@ describe('BackupService', () => {
 
     expect(parsed.state.schemaVersion).toBe(4);
     expect(parsed.state.displayCurrency).toBe(CurrencyCode.USD);
+    expect(parsed.state.theme).toBe(ThemeMode.DARK);
     expect(parsed.state.fixedIncomes[0]?.amountNio).toBe('25000.0000');
     expect(parsed.state.variableIncomes[0]?.amountNio).toBe('1500.5000');
     expect(parsed.state.dailyExpenses[0]?.amountNio).toBe('1234.5600');
@@ -96,9 +98,47 @@ describe('BackupService', () => {
     if (!result.ok) return;
 
     expect(result.state.schemaVersion).toBe(4);
+    expect(result.state.theme).toBe(ThemeMode.LIGHT);
     expect(result.state.fixedIncomes).toHaveLength(1);
     expect(result.state.fixedIncomes[0]?.amountNio).toBe('18500.0000');
     expect(result.state.expenses).toHaveLength(1);
+  });
+
+  it('falls back to light theme when a v4 backup has missing or invalid theme', () => {
+    const missingThemeV4 = JSON.stringify({
+      schemaVersion: 4,
+      displayCurrency: 'NIO',
+      exchangeRateNioPerUsd: '36.62',
+      fixedIncomes: [],
+      variableIncomes: [],
+      expenses: [],
+      dailyExpenses: [],
+      goals: [],
+      updatedAt: '2026-10-01T10:00:00.000Z',
+    });
+    const missingResult = BackupService.parseAndValidateBackup(missingThemeV4);
+    expect(missingResult.ok).toBe(true);
+    if (missingResult.ok) {
+      expect(missingResult.state.theme).toBe(ThemeMode.LIGHT);
+    }
+
+    const invalidThemeV4 = JSON.stringify({
+      schemaVersion: 4,
+      displayCurrency: 'NIO',
+      theme: 'purple-neon',
+      exchangeRateNioPerUsd: '36.62',
+      fixedIncomes: [],
+      variableIncomes: [],
+      expenses: [],
+      dailyExpenses: [],
+      goals: [],
+      updatedAt: '2026-10-01T10:00:00.000Z',
+    });
+    const invalidResult = BackupService.parseAndValidateBackup(invalidThemeV4);
+    expect(invalidResult.ok).toBe(true);
+    if (invalidResult.ok) {
+      expect(invalidResult.state.theme).toBe(ThemeMode.LIGHT);
+    }
   });
 
   it('rejects empty, malformed, and unrelated JSON payloads', () => {

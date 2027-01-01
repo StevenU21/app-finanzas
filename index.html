@@ -4,75 +4,82 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>FinanzaMeta - Control de Ingresos, Gastos y Metas</title>
+    <script>
+        try {
+            if (localStorage.getItem('finanzameta_theme') === 'dark') {
+                document.documentElement.classList.add('dark');
+            }
+        } catch {}
+    </script>
 </head>
-<body class="bg-slate-100 lg:bg-slate-50 text-slate-800 font-sans antialiased h-[100dvh] flex flex-col overflow-hidden select-none lg:select-text">
+<body class="bg-slate-100 lg:bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased h-[100dvh] flex flex-col overflow-hidden select-none lg:select-text transition-colors duration-200">
 
     <!-- Toast Notificación Compacta -->
     <div id="toast" class="fixed top-16 lg:top-6 left-1/2 -translate-x-1/2 z-50 transform -translate-y-10 opacity-0 transition-all duration-300 pointer-events-none w-max max-w-[90vw]">
-        <div class="bg-slate-900/95 backdrop-blur-md text-white px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 text-xs font-semibold">
+        <div class="bg-slate-900/95 dark:bg-slate-800/95 dark:border dark:border-slate-700 backdrop-blur-md text-white px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 text-xs font-semibold">
             <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
             <span id="toast-msg" class="truncate">Mensaje</span>
         </div>
     </div>
 
     <!-- App Container -->
-    <div class="w-full max-w-lg md:max-w-2xl lg:max-w-none mx-auto lg:mx-0 bg-slate-50 h-full flex flex-col lg:flex-row shadow-2xl lg:shadow-none relative overflow-hidden md:border-x md:border-slate-200 lg:border-0">
+    <div class="w-full max-w-lg md:max-w-2xl lg:max-w-none mx-auto lg:mx-0 bg-slate-50 dark:bg-slate-950 h-full flex flex-col lg:flex-row shadow-2xl lg:shadow-none relative overflow-hidden md:border-x md:border-slate-200 dark:md:border-slate-800 lg:border-0">
 
         <!-- Sidebar Desktop (visible >= 1024px) -->
-        <aside class="hidden lg:flex lg:flex-col lg:w-60 xl:w-64 bg-white border-r border-slate-200/80 shrink-0 z-20">
-            <div class="h-16 px-5 border-b border-slate-100 flex items-center gap-3 shrink-0">
+        <aside class="hidden lg:flex lg:flex-col lg:w-60 xl:w-64 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 shrink-0 z-20 transition-colors duration-200">
+            <div class="h-16 px-5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3 shrink-0">
                 <div class="bg-emerald-600 text-white p-2 rounded-xl shadow-xs">
                     <i data-lucide="piggy-bank" class="w-5 h-5"></i>
                 </div>
                 <div class="min-w-0">
-                    <span class="block font-extrabold text-base tracking-tight text-slate-900 leading-tight">FinanzaMeta</span>
-                    <span class="block text-[11px] font-medium text-slate-400 truncate">Control Financiero</span>
+                    <span class="block font-extrabold text-base tracking-tight text-slate-900 dark:text-slate-100 leading-tight">FinanzaMeta</span>
+                    <span class="block text-[11px] font-medium text-slate-400 dark:text-slate-400 truncate">Control Financiero</span>
                 </div>
             </div>
 
             <nav class="p-3 space-y-1 flex-1 overflow-y-auto" aria-label="Navegación principal">
                 <button type="button" data-action="switch-tab" data-tab="resumen" id="desktop-nav-resumen"
-                    class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold bg-emerald-50 text-emerald-700 transition-all cursor-pointer">
+                    class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 transition-all cursor-pointer">
                     <span class="flex items-center gap-3">
                         <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
                         <span>Inicio</span>
                     </span>
                 </button>
                 <button type="button" data-action="switch-tab" data-tab="ingresos" id="desktop-nav-ingresos"
-                    class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all cursor-pointer">
+                    class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-all cursor-pointer">
                     <span class="flex items-center gap-3">
                         <i data-lucide="banknote" class="w-4 h-4 shrink-0"></i>
                         <span>Ingresos</span>
                     </span>
-                    <span data-badge="incomes" class="bg-emerald-100 text-emerald-700 text-[11px] font-bold px-2 py-0.5 rounded-full">0</span>
+                    <span data-badge="incomes" class="bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold px-2 py-0.5 rounded-full">0</span>
                 </button>
                 <button type="button" data-action="switch-tab" data-tab="gastos" id="desktop-nav-gastos"
-                    class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all cursor-pointer">
+                    class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-all cursor-pointer">
                     <span class="flex items-center gap-3">
                         <i data-lucide="receipt" class="w-4 h-4 shrink-0"></i>
                         <span>Gastos</span>
                     </span>
-                    <span data-badge="expenses" class="bg-slate-200 text-slate-700 text-[11px] font-bold px-2 py-0.5 rounded-full">0</span>
+                    <span data-badge="expenses" class="bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-bold px-2 py-0.5 rounded-full">0</span>
                 </button>
                 <button type="button" data-action="switch-tab" data-tab="analisis" id="desktop-nav-analisis"
-                    class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all cursor-pointer">
+                    class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-all cursor-pointer">
                     <span class="flex items-center gap-3">
                         <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
                         <span>Análisis</span>
                     </span>
                 </button>
                 <button type="button" data-action="switch-tab" data-tab="metas" id="desktop-nav-metas"
-                    class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all cursor-pointer">
+                    class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-all cursor-pointer">
                     <span class="flex items-center gap-3">
                         <i data-lucide="target" class="w-4 h-4 shrink-0"></i>
                         <span>Metas</span>
                     </span>
-                    <span data-badge="goals" class="bg-indigo-100 text-indigo-700 text-[11px] font-bold px-2 py-0.5 rounded-full">0</span>
+                    <span data-badge="goals" class="bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold px-2 py-0.5 rounded-full">0</span>
                 </button>
 
-                <div class="pt-3 mt-3 border-t border-slate-100">
+                <div class="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800">
                     <button type="button" data-action="switch-tab" data-tab="configuracion" id="desktop-nav-configuracion"
-                        class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all cursor-pointer">
+                        class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-all cursor-pointer">
                         <span class="flex items-center gap-3">
                             <i data-lucide="settings" class="w-4 h-4 shrink-0"></i>
                             <span>Configuración</span>
@@ -82,9 +89,9 @@
             </nav>
 
             <!-- Footer Minimalista Desktop -->
-            <div class="p-3.5 border-t border-slate-100 shrink-0">
-                <div class="rounded-xl bg-slate-50 border border-slate-200/70 px-3 py-2.5 space-y-0.5">
-                    <div class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+            <div class="p-3.5 border-t border-slate-100 dark:border-slate-800 shrink-0">
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 px-3 py-2.5 space-y-0.5">
+                    <div class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
                         <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
                         <span>100% Offline</span>
                     </div>
@@ -97,11 +104,11 @@
         <div class="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
 
             <!-- Top App Bar -->
-            <header class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 lg:px-8 pt-safe min-h-14 lg:h-16 flex items-center justify-between gap-4 shrink-0 z-20">
+            <header class="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 lg:px-8 pt-safe min-h-14 lg:h-16 flex items-center justify-between gap-4 shrink-0 z-20 transition-colors duration-200">
                 <div class="flex items-center gap-3 h-14 lg:h-auto min-w-0">
                     <div class="flex items-center gap-2 lg:hidden">
                         <button type="button" id="btn-back" data-action="go-back" title="Regresar"
-                            class="hidden p-1.5 -ml-1.5 text-slate-600 hover:text-slate-900 active:scale-90 active:bg-slate-100 rounded-xl transition-all">
+                            class="hidden p-1.5 -ml-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 active:scale-90 active:bg-slate-100 dark:active:bg-slate-800 rounded-xl transition-all">
                             <i data-lucide="arrow-left" class="w-5 h-5"></i>
                         </button>
                         <div id="app-logo" class="bg-emerald-600 text-white p-1.5 rounded-xl shadow-xs transition-all">
@@ -109,7 +116,7 @@
                         </div>
                     </div>
                     <div class="min-w-0">
-                        <h1 id="header-title" class="font-extrabold text-base lg:text-lg tracking-tight text-slate-900 truncate leading-tight">FinanzaMeta</h1>
+                        <h1 id="header-title" class="font-extrabold text-base lg:text-lg tracking-tight text-slate-900 dark:text-slate-100 truncate leading-tight">FinanzaMeta</h1>
                         <span id="header-subtitle" class="hidden lg:block text-xs text-slate-400 font-medium leading-tight"></span>
                     </div>
                 </div>
@@ -118,7 +125,7 @@
                 <div class="flex items-center gap-2 lg:gap-2.5 shrink-0">
                     <div class="hidden lg:flex items-center gap-2">
                         <button type="button" data-action="open-modal" data-modal="modal-add-variable-income"
-                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors cursor-pointer">
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 transition-colors cursor-pointer">
                             <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                             <span>Ingreso</span>
                         </button>
@@ -129,23 +136,23 @@
                         </button>
                     </div>
 
-                    <span class="hidden lg:block h-5 w-px bg-slate-200 mx-0.5"></span>
+                    <span class="hidden lg:block h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5"></span>
 
                     <button type="button" data-action="open-modal" data-modal="modal-exchange-rate"
                         title="Editar tasa de cambio"
-                        class="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 transition-colors cursor-pointer">
-                        <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-emerald-600"></i>
+                        class="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer">
+                        <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>
                         <span data-exchange-rate-label>1 $ = C$ 36.62</span>
                     </button>
-                    <div class="bg-slate-100 p-0.5 rounded-xl flex items-center border border-slate-200/80">
-                        <button type="button" id="btn-nio" data-action="set-currency" data-currency="NIO" data-currency-btn="NIO" class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all bg-white text-emerald-700 shadow-xs cursor-pointer">
+                    <div class="bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl flex items-center border border-slate-200/80 dark:border-slate-700">
+                        <button type="button" id="btn-nio" data-action="set-currency" data-currency="NIO" data-currency-btn="NIO" class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs cursor-pointer">
                             C$
                         </button>
-                        <button type="button" id="btn-usd" data-action="set-currency" data-currency="USD" data-currency-btn="USD" class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all text-slate-500 cursor-pointer">
+                        <button type="button" id="btn-usd" data-action="set-currency" data-currency="USD" data-currency-btn="USD" class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 cursor-pointer">
                             $
                         </button>
                     </div>
-                    <button type="button" id="btn-header-settings" data-action="switch-tab" data-tab="configuracion" title="Configuración y respaldos" aria-label="Configuración y respaldos" class="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 active:bg-slate-100 rounded-xl transition-colors cursor-pointer">
+                    <button type="button" id="btn-header-settings" data-action="switch-tab" data-tab="configuracion" title="Configuración y respaldos" aria-label="Configuración y respaldos" class="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-100 dark:active:bg-slate-800 rounded-xl transition-colors cursor-pointer">
                         <i data-lucide="settings" class="w-4 h-4"></i>
                     </button>
                 </div>
@@ -160,7 +167,7 @@
                  ========================================== -->
             <section id="view-resumen" class="p-4 lg:p-8 space-y-4 lg:space-y-6">
                 <!-- Fila 1: Banner Balance General (Full-width Desktop) -->
-                <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-5 lg:p-7 rounded-3xl shadow-md space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-8 lg:items-center">
+                <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 dark:border dark:border-slate-800 text-white p-5 lg:p-7 rounded-3xl shadow-md space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-8 lg:items-center">
                     <!-- Balance principal -->
                     <div class="lg:col-span-5 space-y-2.5">
                         <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -221,77 +228,77 @@
 
                 <!-- Fila 2: Strip de 4 KPIs -->
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-4">
-                    <div data-action="switch-tab" data-tab="ingresos" class="bg-white p-3.5 lg:p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-emerald-300 active:scale-[0.98] transition-all cursor-pointer">
+                    <div data-action="switch-tab" data-tab="ingresos" class="bg-white dark:bg-slate-900 p-3.5 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 active:scale-[0.98] transition-all cursor-pointer">
                         <div class="flex items-center justify-between mb-2 lg:mb-3">
-                            <div class="w-8 h-8 lg:w-9 lg:h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                            <div class="w-8 h-8 lg:w-9 lg:h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                                 <i data-lucide="banknote" class="w-4 h-4 lg:w-5 lg:h-5"></i>
                             </div>
                             <span id="summary-incomes-sub" class="text-[10px] lg:text-xs font-bold text-slate-400 truncate">Var: C$ 0</span>
                         </div>
-                        <p class="text-[11px] lg:text-xs font-medium text-slate-500">Ingresos (Mes)</p>
-                        <p id="summary-incomes" class="text-sm lg:text-xl font-extrabold text-emerald-600 truncate mt-0.5 tabular-nums">C$ 0</p>
+                        <p class="text-[11px] lg:text-xs font-medium text-slate-500 dark:text-slate-400">Ingresos (Mes)</p>
+                        <p id="summary-incomes" class="text-sm lg:text-xl font-extrabold text-emerald-600 dark:text-emerald-400 truncate mt-0.5 tabular-nums">C$ 0</p>
                     </div>
 
-                    <div data-action="open-expenses-subtab" data-subtab="fixed" class="bg-white p-3.5 lg:p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-amber-300 active:scale-[0.98] transition-all cursor-pointer">
+                    <div data-action="open-expenses-subtab" data-subtab="fixed" class="bg-white dark:bg-slate-900 p-3.5 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs hover:border-amber-300 dark:hover:border-amber-700 active:scale-[0.98] transition-all cursor-pointer">
                         <div class="flex items-center justify-between mb-2 lg:mb-3">
-                            <div class="w-8 h-8 lg:w-9 lg:h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                            <div class="w-8 h-8 lg:w-9 lg:h-9 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                                 <i data-lucide="shopping-bag" class="w-4 h-4 lg:w-5 lg:h-5"></i>
                             </div>
                             <span id="summary-expenses-pct" class="text-[10px] lg:text-xs font-bold text-slate-400">0%</span>
                         </div>
-                        <p class="text-[11px] lg:text-xs font-medium text-slate-500">Gastos Fijos</p>
-                        <p id="summary-expenses" class="text-sm lg:text-xl font-extrabold text-slate-900 truncate mt-0.5 tabular-nums">C$ 0</p>
+                        <p class="text-[11px] lg:text-xs font-medium text-slate-500 dark:text-slate-400">Gastos Fijos</p>
+                        <p id="summary-expenses" class="text-sm lg:text-xl font-extrabold text-slate-900 dark:text-slate-100 truncate mt-0.5 tabular-nums">C$ 0</p>
                     </div>
 
-                    <div data-action="open-expenses-subtab" data-subtab="daily" class="bg-white p-3.5 lg:p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-rose-300 active:scale-[0.98] transition-all cursor-pointer">
+                    <div data-action="open-expenses-subtab" data-subtab="daily" class="bg-white dark:bg-slate-900 p-3.5 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs hover:border-rose-300 dark:hover:border-rose-700 active:scale-[0.98] transition-all cursor-pointer">
                         <div class="flex items-center justify-between mb-2 lg:mb-3">
-                            <div class="w-8 h-8 lg:w-9 lg:h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                            <div class="w-8 h-8 lg:w-9 lg:h-9 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">
                                 <i data-lucide="calendar-days" class="w-4 h-4 lg:w-5 lg:h-5"></i>
                             </div>
                             <span id="summary-daily-pct" class="text-[10px] lg:text-xs font-bold text-slate-400">0%</span>
                         </div>
-                        <p class="text-[11px] lg:text-xs font-medium text-slate-500">Gastos Diarios</p>
-                        <p id="summary-daily" class="text-sm lg:text-xl font-extrabold text-rose-600 truncate mt-0.5 tabular-nums">C$ 0</p>
+                        <p class="text-[11px] lg:text-xs font-medium text-slate-500 dark:text-slate-400">Gastos Diarios</p>
+                        <p id="summary-daily" class="text-sm lg:text-xl font-extrabold text-rose-600 dark:text-rose-400 truncate mt-0.5 tabular-nums">C$ 0</p>
                     </div>
 
-                    <div data-action="switch-tab" data-tab="metas" class="bg-white p-3.5 lg:p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-indigo-300 active:scale-[0.98] transition-all cursor-pointer">
+                    <div data-action="switch-tab" data-tab="metas" class="bg-white dark:bg-slate-900 p-3.5 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs hover:border-indigo-300 dark:hover:border-indigo-700 active:scale-[0.98] transition-all cursor-pointer">
                         <div class="flex items-center justify-between mb-2 lg:mb-3">
-                            <div class="w-8 h-8 lg:w-9 lg:h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                            <div class="w-8 h-8 lg:w-9 lg:h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                                 <i data-lucide="target" class="w-4 h-4 lg:w-5 lg:h-5"></i>
                             </div>
                             <span id="summary-goals-pct" class="text-[10px] lg:text-xs font-bold text-slate-400">0%</span>
                         </div>
-                        <p class="text-[11px] lg:text-xs font-medium text-slate-500">Abonos a Metas</p>
-                        <p id="summary-goals" class="text-sm lg:text-xl font-extrabold text-slate-900 truncate mt-0.5 tabular-nums">C$ 0</p>
+                        <p class="text-[11px] lg:text-xs font-medium text-slate-500 dark:text-slate-400">Abonos a Metas</p>
+                        <p id="summary-goals" class="text-sm lg:text-xl font-extrabold text-slate-900 dark:text-slate-100 truncate mt-0.5 tabular-nums">C$ 0</p>
                     </div>
                 </div>
 
                 <!-- Accesos Directos Rápidos (Solo Móvil) -->
                 <div class="grid grid-cols-3 gap-2 lg:hidden">
-                    <button type="button" data-action="open-modal" data-modal="modal-add-variable-income" class="p-3 bg-white border border-slate-200 rounded-2xl flex flex-col items-start gap-2 active:bg-slate-50 transition-colors shadow-xs">
-                        <div class="p-2 bg-emerald-100 text-emerald-700 rounded-xl">
+                    <button type="button" data-action="open-modal" data-modal="modal-add-variable-income" class="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col items-start gap-2 active:bg-slate-50 dark:active:bg-slate-800 transition-colors shadow-xs">
+                        <div class="p-2 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 rounded-xl">
                             <i data-lucide="plus" class="w-4 h-4"></i>
                         </div>
                         <div class="text-left">
-                            <span class="block text-xs font-bold text-slate-800">Ingreso</span>
+                            <span class="block text-xs font-bold text-slate-800 dark:text-slate-100">Ingreso</span>
                             <span class="block text-[10px] text-slate-400">Registrar entrada</span>
                         </div>
                     </button>
-                    <button type="button" data-action="open-modal" data-modal="modal-add-daily-expense" class="p-3 bg-white border border-slate-200 rounded-2xl flex flex-col items-start gap-2 active:bg-slate-50 transition-colors shadow-xs">
-                        <div class="p-2 bg-rose-100 text-rose-700 rounded-xl">
+                    <button type="button" data-action="open-modal" data-modal="modal-add-daily-expense" class="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col items-start gap-2 active:bg-slate-50 dark:active:bg-slate-800 transition-colors shadow-xs">
+                        <div class="p-2 bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 rounded-xl">
                             <i data-lucide="receipt" class="w-4 h-4"></i>
                         </div>
                         <div class="text-left">
-                            <span class="block text-xs font-bold text-slate-800">Gasto Diario</span>
+                            <span class="block text-xs font-bold text-slate-800 dark:text-slate-100">Gasto Diario</span>
                             <span class="block text-[10px] text-slate-400">Por categoría</span>
                         </div>
                     </button>
-                    <button type="button" data-action="open-modal" data-modal="modal-add-goal" class="p-3 bg-white border border-slate-200 rounded-2xl flex flex-col items-start gap-2 active:bg-slate-50 transition-colors shadow-xs">
-                        <div class="p-2 bg-indigo-100 text-indigo-700 rounded-xl">
+                    <button type="button" data-action="open-modal" data-modal="modal-add-goal" class="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col items-start gap-2 active:bg-slate-50 dark:active:bg-slate-800 transition-colors shadow-xs">
+                        <div class="p-2 bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 rounded-xl">
                             <i data-lucide="sparkles" class="w-4 h-4"></i>
                         </div>
                         <div class="text-left">
-                            <span class="block text-xs font-bold text-slate-800">Nueva Meta</span>
+                            <span class="block text-xs font-bold text-slate-800 dark:text-slate-100">Nueva Meta</span>
                             <span class="block text-[10px] text-slate-400">Plan de ahorro</span>
                         </div>
                     </button>
@@ -299,15 +306,15 @@
 
                 <!-- Fila 3: Actividad Reciente (Desktop) + Próxima Meta -->
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
-                    <div class="hidden lg:block lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+                    <div class="hidden lg:block lg:col-span-7 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
                         <div class="flex items-center justify-between gap-2">
-                            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                                 <i data-lucide="calendar-days" class="w-3.5 h-3.5 text-slate-400"></i>
                                 <span>Movimientos Recientes del Mes</span>
                             </h2>
                             <div class="flex items-center gap-3 text-xs font-semibold">
-                                <button type="button" data-action="open-expenses-subtab" data-subtab="daily" class="text-rose-600 hover:underline cursor-pointer">Ver gastos</button>
-                                <button type="button" data-action="switch-tab" data-tab="ingresos" class="text-emerald-600 hover:underline cursor-pointer">Ver ingresos</button>
+                                <button type="button" data-action="open-expenses-subtab" data-subtab="daily" class="text-rose-600 dark:text-rose-400 hover:underline cursor-pointer">Ver gastos</button>
+                                <button type="button" data-action="switch-tab" data-tab="ingresos" class="text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">Ver ingresos</button>
                             </div>
                         </div>
                         <div id="home-recent-activity">
@@ -315,15 +322,15 @@
                         </div>
                     </div>
 
-                    <div class="lg:col-span-5 bg-white p-4 lg:p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+                    <div class="lg:col-span-5 bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
                         <div class="flex items-center justify-between gap-2">
-                            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                                 <i data-lucide="zap" class="w-3.5 h-3.5 text-emerald-500"></i>
                                 <span>Meta más cercana</span>
                             </h2>
                             <div class="flex items-center gap-3 text-xs font-semibold">
-                                <button type="button" data-action="open-modal" data-modal="modal-add-goal" class="hidden lg:inline text-indigo-600 hover:underline cursor-pointer">+ Nueva</button>
-                                <button type="button" data-action="switch-tab" data-tab="metas" class="text-emerald-600 hover:underline cursor-pointer">Ver todas</button>
+                                <button type="button" data-action="open-modal" data-modal="modal-add-goal" class="hidden lg:inline text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">+ Nueva</button>
+                                <button type="button" data-action="switch-tab" data-tab="metas" class="text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">Ver todas</button>
                             </div>
                         </div>
                         <div id="home-next-goal">
@@ -337,13 +344,13 @@
                  VISTA 2: INGRESOS (VARIABLES + FIJOS)
                  ========================================== -->
             <section id="view-ingresos" class="hidden p-4 lg:p-8 space-y-4 lg:space-y-5">
-                <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-2 gap-1 lg:max-w-sm">
+                <div class="bg-slate-200/70 dark:bg-slate-800/80 p-1 rounded-2xl grid grid-cols-2 gap-1 lg:max-w-sm">
                     <button type="button" id="income-subtab-btn-variable" data-action="switch-income-subtab" data-subtab="variable"
-                        class="py-2 rounded-xl text-xs font-bold bg-white text-slate-900 shadow-xs transition-all cursor-pointer">
+                        class="py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs transition-all cursor-pointer">
                         Variables (Mes)
                     </button>
                     <button type="button" id="income-subtab-btn-fixed" data-action="switch-income-subtab" data-subtab="fixed"
-                        class="py-2 rounded-xl text-xs font-bold text-slate-500 transition-all cursor-pointer">
+                        class="py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 transition-all cursor-pointer">
                         Fijos (Mensuales)
                     </button>
                 </div>
@@ -351,28 +358,28 @@
                 <!-- Sub-vista A: Ingresos Variables -->
                 <div id="incomes-subview-variable" class="space-y-3.5 lg:space-y-4">
                     <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-stretch">
-                        <div class="lg:col-span-5 bg-white px-3 py-2.5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between gap-2">
+                        <div class="lg:col-span-5 bg-white dark:bg-slate-900 px-3 py-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex items-center justify-between gap-2">
                             <button type="button" data-action="shift-month" data-delta="-1" aria-label="Mes anterior"
-                                class="p-1.5 text-slate-500 hover:bg-slate-100 active:bg-slate-100 rounded-xl cursor-pointer">
+                                class="p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-100 dark:active:bg-slate-800 rounded-xl cursor-pointer">
                                 <i data-lucide="chevron-left" class="w-4 h-4"></i>
                             </button>
                             <div class="flex flex-col sm:flex-row items-center gap-1 sm:gap-2 min-w-0">
-                                <span id="income-month-label" class="text-xs lg:text-sm font-extrabold text-slate-800 whitespace-nowrap">--</span>
+                                <span id="income-month-label" class="text-xs lg:text-sm font-extrabold text-slate-800 dark:text-slate-100 whitespace-nowrap">--</span>
                                 <button type="button" id="btn-income-today" data-action="reset-month-today"
-                                    class="hidden inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors whitespace-nowrap cursor-pointer">
+                                    class="hidden inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 transition-colors whitespace-nowrap cursor-pointer">
                                     Ir al mes actual
                                 </button>
                             </div>
                             <button type="button" data-action="shift-month" data-delta="1" aria-label="Mes siguiente"
-                                class="p-1.5 text-slate-500 hover:bg-slate-100 active:bg-slate-100 rounded-xl cursor-pointer">
+                                class="p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-100 dark:active:bg-slate-800 rounded-xl cursor-pointer">
                                 <i data-lucide="chevron-right" class="w-4 h-4"></i>
                             </button>
                         </div>
 
-                        <div class="lg:col-span-7 flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                        <div class="lg:col-span-7 flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
                             <div>
-                                <span class="text-xs font-medium text-slate-500">Ingresos Variables del Mes</span>
-                                <div id="tab-variable-incomes-total" class="text-xl font-extrabold text-emerald-600 tabular-nums">C$ 0</div>
+                                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Ingresos Variables del Mes</span>
+                                <div id="tab-variable-incomes-total" class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">C$ 0</div>
                             </div>
                             <button type="button" data-action="open-modal" data-modal="modal-add-variable-income" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer">
                                 <i data-lucide="plus" class="w-4 h-4"></i>
@@ -384,18 +391,18 @@
                     <!-- Scroll horizontal orgánico de categorías -->
                     <div data-scroll-container class="flex items-center gap-2">
                         <button type="button" data-action="scroll-strip" data-direction="-1" aria-label="Desplazar categorías a la izquierda"
-                            class="hidden lg:flex w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-500 items-center justify-center shrink-0 shadow-xs cursor-pointer transition-colors">
+                            class="hidden lg:flex w-8 h-8 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 items-center justify-center shrink-0 shadow-xs cursor-pointer transition-colors">
                             <i data-lucide="chevron-left" class="w-4 h-4"></i>
                         </button>
                         <div class="relative flex-1 min-w-0">
                             <div id="income-category-filters" data-horizontal-scroll class="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-1">
                                 <!-- Renderizado dinámico -->
                             </div>
-                            <div class="hidden lg:block pointer-events-none absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-slate-50 to-transparent"></div>
-                            <div class="hidden lg:block pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-slate-50 to-transparent"></div>
+                            <div class="hidden lg:block pointer-events-none absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-slate-50 dark:from-slate-950 to-transparent"></div>
+                            <div class="hidden lg:block pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-slate-50 dark:from-slate-950 to-transparent"></div>
                         </div>
                         <button type="button" data-action="scroll-strip" data-direction="1" aria-label="Desplazar categorías a la derecha"
-                            class="hidden lg:flex w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-500 items-center justify-center shrink-0 shadow-xs cursor-pointer transition-colors">
+                            class="hidden lg:flex w-8 h-8 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 items-center justify-center shrink-0 shadow-xs cursor-pointer transition-colors">
                             <i data-lucide="chevron-right" class="w-4 h-4"></i>
                         </button>
                     </div>
@@ -407,12 +414,12 @@
 
                 <!-- Sub-vista B: Ingresos Fijos Mensuales -->
                 <div id="incomes-subview-fixed" class="hidden space-y-4">
-                    <div class="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                    <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
                         <div>
-                            <span class="text-xs font-medium text-slate-500">Total Ingresos Fijos</span>
-                            <div id="tab-fixed-incomes-total" class="text-xl font-extrabold text-slate-900 tabular-nums">C$ 0</div>
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Ingresos Fijos</span>
+                            <div id="tab-fixed-incomes-total" class="text-xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">C$ 0</div>
                         </div>
-                        <button type="button" data-action="open-modal" data-modal="modal-add-fixed-income" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer">
+                        <button type="button" data-action="open-modal" data-modal="modal-add-fixed-income" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer">
                             <i data-lucide="plus" class="w-4 h-4"></i>
                             <span>Agregar</span>
                         </button>
@@ -428,41 +435,41 @@
                  VISTA 3: GASTOS (DIARIOS + FIJOS)
                  ========================================== -->
             <section id="view-gastos" class="hidden p-4 lg:p-8 space-y-4 lg:space-y-5">
-                <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-2 gap-1 lg:max-w-sm">
+                <div class="bg-slate-200/70 dark:bg-slate-800/80 p-1 rounded-2xl grid grid-cols-2 gap-1 lg:max-w-sm">
                     <button type="button" id="subtab-btn-daily" data-action="switch-expense-subtab" data-subtab="daily"
-                        class="py-2 rounded-xl text-xs font-bold bg-white text-slate-900 shadow-xs transition-all cursor-pointer">
+                        class="py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs transition-all cursor-pointer">
                         Diarios (Variables)
                     </button>
                     <button type="button" id="subtab-btn-fixed" data-action="switch-expense-subtab" data-subtab="fixed"
-                        class="py-2 rounded-xl text-xs font-bold text-slate-500 transition-all cursor-pointer">
+                        class="py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 transition-all cursor-pointer">
                         Fijos (Mensuales)
                     </button>
                 </div>
 
                 <div id="expenses-subview-daily" class="space-y-3.5 lg:space-y-4">
                     <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-stretch">
-                        <div class="lg:col-span-5 bg-white px-3 py-2.5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between gap-2">
+                        <div class="lg:col-span-5 bg-white dark:bg-slate-900 px-3 py-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex items-center justify-between gap-2">
                             <button type="button" data-action="shift-month" data-delta="-1" aria-label="Mes anterior"
-                                class="p-1.5 text-slate-500 hover:bg-slate-100 active:bg-slate-100 rounded-xl cursor-pointer">
+                                class="p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-100 dark:active:bg-slate-800 rounded-xl cursor-pointer">
                                 <i data-lucide="chevron-left" class="w-4 h-4"></i>
                             </button>
                             <div class="flex flex-col sm:flex-row items-center gap-1 sm:gap-2 min-w-0">
-                                <span id="daily-month-label" class="text-xs lg:text-sm font-extrabold text-slate-800 whitespace-nowrap">--</span>
+                                <span id="daily-month-label" class="text-xs lg:text-sm font-extrabold text-slate-800 dark:text-slate-100 whitespace-nowrap">--</span>
                                 <button type="button" id="btn-daily-today" data-action="reset-month-today"
-                                    class="hidden inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors whitespace-nowrap cursor-pointer">
+                                    class="hidden inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 transition-colors whitespace-nowrap cursor-pointer">
                                     Ir al mes actual
                                 </button>
                             </div>
                             <button type="button" data-action="shift-month" data-delta="1" aria-label="Mes siguiente"
-                                class="p-1.5 text-slate-500 hover:bg-slate-100 active:bg-slate-100 rounded-xl cursor-pointer">
+                                class="p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-100 dark:active:bg-slate-800 rounded-xl cursor-pointer">
                                 <i data-lucide="chevron-right" class="w-4 h-4"></i>
                             </button>
                         </div>
 
-                        <div class="lg:col-span-7 flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                        <div class="lg:col-span-7 flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
                             <div>
-                                <span class="text-xs font-medium text-slate-500">Total Diarios del Mes</span>
-                                <div id="tab-daily-total" class="text-xl font-extrabold text-rose-600 tabular-nums">C$ 0</div>
+                                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Diarios del Mes</span>
+                                <div id="tab-daily-total" class="text-xl font-extrabold text-rose-600 dark:text-rose-400 tabular-nums">C$ 0</div>
                             </div>
                             <button type="button" data-action="open-modal" data-modal="modal-add-daily-expense" class="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 active:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer">
                                 <i data-lucide="plus" class="w-4 h-4"></i>
@@ -474,18 +481,18 @@
                     <!-- Scroll horizontal orgánico de categorías -->
                     <div data-scroll-container class="flex items-center gap-2">
                         <button type="button" data-action="scroll-strip" data-direction="-1" aria-label="Desplazar categorías a la izquierda"
-                            class="hidden lg:flex w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-500 items-center justify-center shrink-0 shadow-xs cursor-pointer transition-colors">
+                            class="hidden lg:flex w-8 h-8 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 items-center justify-center shrink-0 shadow-xs cursor-pointer transition-colors">
                             <i data-lucide="chevron-left" class="w-4 h-4"></i>
                         </button>
                         <div class="relative flex-1 min-w-0">
                             <div id="daily-category-filters" data-horizontal-scroll class="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-1">
                                 <!-- Renderizado dinámico -->
                             </div>
-                            <div class="hidden lg:block pointer-events-none absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-slate-50 to-transparent"></div>
-                            <div class="hidden lg:block pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-slate-50 to-transparent"></div>
+                            <div class="hidden lg:block pointer-events-none absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-slate-50 dark:from-slate-950 to-transparent"></div>
+                            <div class="hidden lg:block pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-slate-50 dark:from-slate-950 to-transparent"></div>
                         </div>
                         <button type="button" data-action="scroll-strip" data-direction="1" aria-label="Desplazar categorías a la derecha"
-                            class="hidden lg:flex w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-500 items-center justify-center shrink-0 shadow-xs cursor-pointer transition-colors">
+                            class="hidden lg:flex w-8 h-8 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 items-center justify-center shrink-0 shadow-xs cursor-pointer transition-colors">
                             <i data-lucide="chevron-right" class="w-4 h-4"></i>
                         </button>
                     </div>
@@ -496,12 +503,12 @@
                 </div>
 
                 <div id="expenses-subview-fixed" class="hidden space-y-4">
-                    <div class="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                    <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
                         <div>
-                            <span class="text-xs font-medium text-slate-500">Total Gastos Fijos</span>
-                            <div id="tab-expenses-total" class="text-xl font-extrabold text-slate-900 tabular-nums">C$ 0</div>
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Gastos Fijos</span>
+                            <div id="tab-expenses-total" class="text-xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">C$ 0</div>
                         </div>
-                        <button type="button" data-action="open-modal" data-modal="modal-add-expense" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer">
+                        <button type="button" data-action="open-modal" data-modal="modal-add-expense" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer">
                             <i data-lucide="plus" class="w-4 h-4"></i>
                             <span>Agregar</span>
                         </button>
@@ -518,31 +525,31 @@
                  ========================================== -->
             <section id="view-analisis" class="hidden p-4 lg:p-8 space-y-4 lg:space-y-5">
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-center">
-                    <div class="lg:col-span-6 bg-slate-200/70 p-1 rounded-2xl grid grid-cols-2 gap-1">
+                    <div class="lg:col-span-6 bg-slate-200/70 dark:bg-slate-800/80 p-1 rounded-2xl grid grid-cols-2 gap-1">
                         <button type="button" id="analytics-mode-expenses" data-action="set-analytics-mode" data-mode="expenses"
-                            class="py-2 rounded-xl text-xs font-bold bg-white text-rose-600 shadow-xs transition-all cursor-pointer">
+                            class="py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-xs transition-all cursor-pointer">
                             Análisis de Gastos
                         </button>
                         <button type="button" id="analytics-mode-incomes" data-action="set-analytics-mode" data-mode="incomes"
-                            class="py-2 rounded-xl text-xs font-bold text-slate-500 transition-all cursor-pointer">
+                            class="py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 transition-all cursor-pointer">
                             Análisis de Ingresos
                         </button>
                     </div>
 
-                    <div class="lg:col-span-6 bg-white px-3 py-2.5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between gap-2">
+                    <div class="lg:col-span-6 bg-white dark:bg-slate-900 px-3 py-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex items-center justify-between gap-2">
                         <button type="button" data-action="shift-month" data-delta="-1" aria-label="Mes anterior"
-                            class="p-1.5 text-slate-500 hover:bg-slate-100 active:bg-slate-100 rounded-xl cursor-pointer">
+                            class="p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-100 dark:active:bg-slate-800 rounded-xl cursor-pointer">
                             <i data-lucide="chevron-left" class="w-4 h-4"></i>
                         </button>
                         <div class="flex flex-col sm:flex-row items-center gap-1 sm:gap-2 min-w-0">
-                            <span id="analytics-month-label" class="text-xs lg:text-sm font-extrabold text-slate-800 whitespace-nowrap">--</span>
+                            <span id="analytics-month-label" class="text-xs lg:text-sm font-extrabold text-slate-800 dark:text-slate-100 whitespace-nowrap">--</span>
                             <button type="button" id="btn-analytics-today" data-action="reset-month-today"
-                                class="hidden inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors whitespace-nowrap cursor-pointer">
+                                class="hidden inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 transition-colors whitespace-nowrap cursor-pointer">
                                 Ir al mes actual
                             </button>
                         </div>
                         <button type="button" data-action="shift-month" data-delta="1" aria-label="Mes siguiente"
-                            class="p-1.5 text-slate-500 hover:bg-slate-100 active:bg-slate-100 rounded-xl cursor-pointer">
+                            class="p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-100 dark:active:bg-slate-800 rounded-xl cursor-pointer">
                             <i data-lucide="chevron-right" class="w-4 h-4"></i>
                         </button>
                     </div>
@@ -557,10 +564,10 @@
                  VISTA 5: METAS DE COMPRA
                  ========================================== -->
             <section id="view-metas" class="hidden p-4 lg:p-8 space-y-4 lg:space-y-5">
-                <div class="flex items-center justify-between bg-white p-4 lg:p-5 rounded-2xl border border-slate-200/80 shadow-xs gap-2">
+                <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs gap-2">
                     <div class="min-w-0">
-                        <span class="text-xs font-medium text-slate-500 block">Abonado a Metas (Este Mes)</span>
-                        <div id="tab-goals-total" class="text-xl lg:text-2xl font-extrabold text-emerald-600 tabular-nums">C$ 0</div>
+                        <span class="text-xs font-medium text-slate-500 dark:text-slate-400 block">Abonado a Metas (Este Mes)</span>
+                        <div id="tab-goals-total" class="text-xl lg:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">C$ 0</div>
                         <span id="tab-goals-planned" class="text-[10px] lg:text-xs text-slate-400 block">Cuota planeada: C$ 0 · Solo se descuenta al abonar</span>
                     </div>
                     <button type="button" data-action="open-modal" data-modal="modal-add-goal" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer">
@@ -582,24 +589,24 @@
                     <!-- Columna Izquierda: Apartado de Respaldos -->
                     <div class="lg:col-span-7 space-y-5">
                         <div class="flex items-center gap-2.5 px-0.5">
-                            <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200/80 flex items-center justify-center shrink-0">
+                            <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/70 flex items-center justify-center shrink-0">
                                 <i data-lucide="hard-drive" class="w-4 h-4"></i>
                             </div>
                             <div>
-                                <h2 class="text-sm font-extrabold text-slate-900">Respaldos</h2>
-                                <p class="text-xs text-slate-500">Exporta o importa tus datos en formato <code class="px-1 py-0.5 rounded bg-slate-200/70 text-slate-700 text-[11px]">.json</code> para moverlos entre dispositivos sin internet.</p>
+                                <h2 class="text-sm font-extrabold text-slate-900 dark:text-slate-100">Respaldos</h2>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">Exporta o importa tus datos en formato <code class="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px]">.json</code> para moverlos entre dispositivos sin internet.</p>
                             </div>
                         </div>
 
                         <!-- Exportar Respaldo -->
-                        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+                        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
                             <div class="flex items-start justify-between gap-3">
                                 <div class="space-y-1">
-                                    <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                                        <i data-lucide="file-json" class="w-4 h-4 text-emerald-600"></i>
+                                    <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                                        <i data-lucide="file-json" class="w-4 h-4 text-emerald-600 dark:text-emerald-400"></i>
                                         <span>Exportar Respaldo</span>
                                     </h3>
-                                    <p class="text-xs text-slate-500 leading-relaxed">
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                                         Genera un archivo completo con tus ingresos, gastos, metas, abonos y configuración de moneda.
                                     </p>
                                 </div>
@@ -616,7 +623,7 @@
                                     <span>Exportar respaldo (.json)</span>
                                 </button>
                                 <button type="button" data-action="copy-backup"
-                                    class="inline-flex items-center justify-center gap-2 h-11 px-4 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer">
+                                    class="inline-flex items-center justify-center gap-2 h-11 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer">
                                     <i data-lucide="copy" class="w-4 h-4"></i>
                                     <span>Copiar JSON</span>
                                 </button>
@@ -624,40 +631,40 @@
                         </div>
 
                         <!-- Importar Respaldo -->
-                        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+                        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
                             <div class="space-y-1">
-                                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                                    <i data-lucide="upload" class="w-4 h-4 text-slate-700"></i>
+                                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                                    <i data-lucide="upload" class="w-4 h-4 text-slate-700 dark:text-slate-300"></i>
                                     <span>Importar Respaldo</span>
                                 </h3>
-                                <p class="text-xs text-slate-500 leading-relaxed">
+                                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                                     Selecciona un respaldo previo de FinanzaMeta. Podrás revisar el resumen antes de reemplazar tus datos actuales.
                                 </p>
                             </div>
 
                             <label for="backup-file-input"
-                                class="flex flex-col items-center justify-center gap-2 px-4 py-6 rounded-xl border-2 border-dashed border-slate-300 hover:border-emerald-400 hover:bg-emerald-50/40 transition-colors cursor-pointer text-center">
-                                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+                                class="flex flex-col items-center justify-center gap-2 px-4 py-6 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-600 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/30 transition-colors cursor-pointer text-center">
+                                <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center">
                                     <i data-lucide="upload" class="w-5 h-5"></i>
                                 </div>
                                 <div>
-                                    <span class="block text-xs font-bold text-slate-800">Seleccionar archivo .json</span>
+                                    <span class="block text-xs font-bold text-slate-800 dark:text-slate-100">Seleccionar archivo .json</span>
                                     <span class="block text-[11px] text-slate-400 mt-0.5">Se validará antes de aplicar cualquier cambio</span>
                                 </div>
                                 <input type="file" id="backup-file-input" accept=".json,application/json" class="hidden">
                             </label>
 
-                            <details class="group rounded-xl border border-slate-200 bg-slate-50/60 overflow-hidden">
-                                <summary class="px-4 py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer list-none flex items-center justify-between">
+                            <details class="group rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/60 overflow-hidden">
+                                <summary class="px-4 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer list-none flex items-center justify-between">
                                     <span>O pegar respaldo JSON manualmente</span>
                                     <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 transition-transform group-open:rotate-90"></i>
                                 </summary>
-                                <div class="px-4 pb-4 pt-2 space-y-2.5 border-t border-slate-200/80 bg-white">
+                                <div class="px-4 pb-4 pt-2 space-y-2.5 border-t border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900">
                                     <textarea id="backup-paste-input" rows="4" placeholder='{"app":"FinanzaMeta","backupVersion":1,...}'
-                                        class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-mono text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none resize-y"></textarea>
+                                        class="w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none resize-y"></textarea>
                                     <div class="flex justify-end">
                                         <button type="button" data-action="validate-pasted-backup"
-                                            class="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                                            class="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer">
                                             <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
                                             <span>Validar JSON</span>
                                         </button>
@@ -666,22 +673,22 @@
                             </details>
 
                             <!-- Error de validación -->
-                            <div id="backup-import-error" class="hidden rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 font-semibold flex items-start gap-2">
+                            <div id="backup-import-error" class="hidden rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/60 px-4 py-3 text-xs text-rose-700 dark:text-rose-300 font-semibold flex items-start gap-2">
                                 <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
                                 <span id="backup-import-error-msg">Error al validar el archivo.</span>
                             </div>
 
                             <!-- Vista previa y confirmación -->
-                            <div id="backup-import-preview" class="hidden rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-3">
+                            <div id="backup-import-preview" class="hidden rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/50 dark:bg-emerald-950/40 p-4 space-y-3">
                                 <div id="backup-import-preview-body">
                                     <!-- Renderizado dinámico -->
                                 </div>
-                                <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-medium">
+                                <p class="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 rounded-lg px-3 py-2 font-medium">
                                     Al confirmar, se reemplazarán todos los datos actuales en este dispositivo por los del respaldo.
                                 </p>
                                 <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                                     <button type="button" data-action="cancel-import-backup"
-                                        class="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                                        class="px-4 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                                         Cancelar
                                     </button>
                                     <button type="button" data-action="confirm-import-backup"
@@ -693,62 +700,85 @@
                         </div>
                     </div>
 
-                    <!-- Columna Derecha: Moneda y Zona de Peligro -->
+                    <!-- Columna Derecha: Preferencias -->
                     <div class="lg:col-span-5 space-y-5">
                         <div class="flex items-center gap-2.5 px-0.5">
-                            <div class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center shrink-0">
+                            <div class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
                                 <i data-lucide="settings" class="w-4 h-4"></i>
                             </div>
                             <div>
-                                <h2 class="text-sm font-extrabold text-slate-900">Preferencias</h2>
-                                <p class="text-xs text-slate-500">Moneda visual, tasa de cambio y mantenimiento.</p>
+                                <h2 class="text-sm font-extrabold text-slate-900 dark:text-slate-100">Preferencias</h2>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">Apariencia, moneda visual, tasa de cambio y mantenimiento.</p>
+                            </div>
+                        </div>
+
+                        <!-- Apariencia -->
+                        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+                            <div class="space-y-1">
+                                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Apariencia</h3>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                                    Elige entre tema claro u oscuro. Tu preferencia se guarda automáticamente.
+                                </p>
+                            </div>
+
+                            <div class="bg-slate-100 dark:bg-slate-800 p-1 rounded-xl grid grid-cols-2 gap-1 border border-slate-200/80 dark:border-slate-700">
+                                <button type="button" data-action="set-theme" data-theme="light" data-theme-btn="light" aria-pressed="true"
+                                    class="py-2 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs flex items-center justify-center gap-1.5 cursor-pointer">
+                                    <i data-lucide="sun" class="w-3.5 h-3.5"></i>
+                                    <span>Claro</span>
+                                </button>
+                                <button type="button" data-action="set-theme" data-theme="dark" data-theme-btn="dark" aria-pressed="false"
+                                    class="py-2 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5 cursor-pointer">
+                                    <i data-lucide="moon" class="w-3.5 h-3.5"></i>
+                                    <span>Oscuro</span>
+                                </button>
                             </div>
                         </div>
 
                         <!-- Moneda y Tasa -->
-                        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
-                            <h3 class="text-sm font-bold text-slate-900">Moneda y Tasa de Cambio</h3>
+                        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
+                            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Moneda y Tasa de Cambio</h3>
 
                             <div class="space-y-2">
-                                <span class="text-xs font-semibold text-slate-600 block">Moneda activa</span>
-                                <div class="bg-slate-100 p-1 rounded-xl grid grid-cols-2 gap-1 border border-slate-200/80">
+                                <span class="text-xs font-semibold text-slate-600 dark:text-slate-300 block">Moneda activa</span>
+                                <div class="bg-slate-100 dark:bg-slate-800 p-1 rounded-xl grid grid-cols-2 gap-1 border border-slate-200/80 dark:border-slate-700">
                                     <button type="button" data-action="set-currency" data-currency="NIO" data-currency-btn="NIO"
-                                        class="py-2 rounded-lg text-xs font-bold transition-all bg-white text-emerald-700 shadow-xs cursor-pointer">
+                                        class="py-2 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs cursor-pointer">
                                         Córdobas (C$)
                                     </button>
                                     <button type="button" data-action="set-currency" data-currency="USD" data-currency-btn="USD"
-                                        class="py-2 rounded-lg text-xs font-bold transition-all text-slate-500 cursor-pointer">
+                                        class="py-2 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 cursor-pointer">
                                         Dólares ($)
                                     </button>
                                 </div>
                             </div>
 
-                            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+                            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
                                 <div>
                                     <span class="text-[11px] font-medium text-slate-400 block">Tasa actual</span>
-                                    <span data-exchange-rate-label class="text-sm font-extrabold text-slate-900 tabular-nums">1 $ = C$ 36.62</span>
+                                    <span data-exchange-rate-label class="text-sm font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">1 $ = C$ 36.62</span>
                                 </div>
                                 <button type="button" data-action="open-modal" data-modal="modal-exchange-rate"
-                                    class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer">
-                                    <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-emerald-600"></i>
+                                    class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                                    <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>
                                     <span>Cambiar tasa</span>
                                 </button>
                             </div>
                         </div>
 
                         <!-- Zona de Peligro -->
-                        <div class="bg-white p-5 rounded-2xl border border-rose-200/80 shadow-xs space-y-3">
+                        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-rose-200/80 dark:border-rose-900/70 shadow-xs space-y-3">
                             <div class="space-y-1">
-                                <h3 class="text-sm font-bold text-rose-700 flex items-center gap-2">
+                                <h3 class="text-sm font-bold text-rose-700 dark:text-rose-400 flex items-center gap-2">
                                     <i data-lucide="alert-triangle" class="w-4 h-4"></i>
                                     <span>Zona de peligro</span>
                                 </h3>
-                                <p class="text-xs text-slate-500 leading-relaxed">
+                                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                                     Borra todos los ingresos, gastos y metas guardados localmente en este dispositivo. Recomendamos exportar un respaldo antes.
                                 </p>
                             </div>
                             <button type="button" data-action="open-modal" data-modal="reset-modal"
-                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                                 <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
                                 <span>Reiniciar todos los datos</span>
                             </button>
@@ -761,30 +791,30 @@
             </main>
 
             <!-- Bottom Navigation Tab Bar (Mobile/Tablet < 1024px) -->
-            <nav class="lg:hidden bg-white/95 backdrop-blur-md border-t border-slate-200 px-1.5 pt-1.5 pb-safe shrink-0 z-20">
+            <nav class="lg:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-1.5 pt-1.5 pb-safe shrink-0 z-20 transition-colors duration-200">
                 <div class="grid grid-cols-5 gap-0.5">
-                    <button type="button" data-action="switch-tab" data-tab="resumen" id="nav-resumen" class="flex flex-col items-center justify-center py-1.5 rounded-2xl text-emerald-600 bg-emerald-50/70 transition-all duration-200 active:scale-95 relative">
+                    <button type="button" data-action="switch-tab" data-tab="resumen" id="nav-resumen" class="flex flex-col items-center justify-center py-1.5 rounded-2xl text-emerald-600 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/60 transition-all duration-200 active:scale-95 relative">
                         <i data-lucide="layout-dashboard" class="w-5 h-5 mb-0.5 transition-transform duration-200"></i>
                         <span class="text-[10px] font-bold">Inicio</span>
                     </button>
-                    <button type="button" data-action="switch-tab" data-tab="ingresos" id="nav-ingresos" class="flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 hover:text-slate-600 transition-all duration-200 active:scale-95 relative">
+                    <button type="button" data-action="switch-tab" data-tab="ingresos" id="nav-ingresos" class="flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-all duration-200 active:scale-95 relative">
                         <i data-lucide="banknote" class="w-5 h-5 mb-0.5 transition-transform duration-200"></i>
                         <span class="text-[10px] font-semibold">Ingresos</span>
-                        <span id="badge-incomes" data-badge="incomes" class="absolute top-1 right-1.5 bg-emerald-100 text-emerald-700 text-[9px] font-bold px-1.5 rounded-full transition-colors">0</span>
+                        <span id="badge-incomes" data-badge="incomes" class="absolute top-1 right-1.5 bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold px-1.5 rounded-full transition-colors">0</span>
                     </button>
-                    <button type="button" data-action="switch-tab" data-tab="gastos" id="nav-gastos" class="flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 hover:text-slate-600 transition-all duration-200 active:scale-95 relative">
+                    <button type="button" data-action="switch-tab" data-tab="gastos" id="nav-gastos" class="flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-all duration-200 active:scale-95 relative">
                         <i data-lucide="receipt" class="w-5 h-5 mb-0.5 transition-transform duration-200"></i>
                         <span class="text-[10px] font-semibold">Gastos</span>
-                        <span id="badge-expenses" data-badge="expenses" class="absolute top-1 right-1.5 bg-slate-200 text-slate-700 text-[9px] font-bold px-1.5 rounded-full transition-colors">0</span>
+                        <span id="badge-expenses" data-badge="expenses" class="absolute top-1 right-1.5 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[9px] font-bold px-1.5 rounded-full transition-colors">0</span>
                     </button>
-                    <button type="button" data-action="switch-tab" data-tab="analisis" id="nav-analisis" class="flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 hover:text-slate-600 transition-all duration-200 active:scale-95 relative">
+                    <button type="button" data-action="switch-tab" data-tab="analisis" id="nav-analisis" class="flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-all duration-200 active:scale-95 relative">
                         <i data-lucide="bar-chart-3" class="w-5 h-5 mb-0.5 transition-transform duration-200"></i>
                         <span class="text-[10px] font-semibold">Análisis</span>
                     </button>
-                    <button type="button" data-action="switch-tab" data-tab="metas" id="nav-metas" class="flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 hover:text-slate-600 transition-all duration-200 active:scale-95 relative">
+                    <button type="button" data-action="switch-tab" data-tab="metas" id="nav-metas" class="flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-all duration-200 active:scale-95 relative">
                         <i data-lucide="target" class="w-5 h-5 mb-0.5 transition-transform duration-200"></i>
                         <span class="text-[10px] font-semibold">Metas</span>
-                        <span id="badge-goals" data-badge="goals" class="absolute top-1 right-1.5 bg-indigo-100 text-indigo-700 text-[9px] font-bold px-1.5 rounded-full transition-colors">0</span>
+                        <span id="badge-goals" data-badge="goals" class="absolute top-1 right-1.5 bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-[9px] font-bold px-1.5 rounded-full transition-colors">0</span>
                     </button>
                 </div>
             </nav>
@@ -794,54 +824,54 @@
         <!-- ==========================================
              MODAL: REGISTRAR INGRESO VARIABLE
              ========================================== -->
-        <div id="modal-add-variable-income" data-modal-backdrop="modal-add-variable-income" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center sm:p-4 transition-opacity duration-200">
-            <div class="modal-panel bg-white w-full max-w-lg sm:max-w-xl rounded-t-3xl sm:rounded-2xl border border-slate-200/80 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
-                <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mt-3 sm:hidden shrink-0"></div>
-                <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 flex items-center justify-between shrink-0">
+        <div id="modal-add-variable-income" data-modal-backdrop="modal-add-variable-income" class="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center sm:p-4 transition-opacity duration-200">
+            <div class="modal-panel bg-white dark:bg-slate-900 w-full max-w-lg sm:max-w-xl rounded-t-3xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
+                <div class="w-10 h-1 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto mt-3 sm:hidden shrink-0"></div>
+                <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
                     <div>
-                        <h3 class="text-base font-extrabold text-slate-900">Registrar Ingreso Variable</h3>
+                        <h3 class="text-base font-extrabold text-slate-900 dark:text-slate-100">Registrar Ingreso Variable</h3>
                         <p class="text-xs text-slate-400 hidden sm:block mt-0.5">Anota bonos, regalos, ventas o abonos recibidos.</p>
                     </div>
                     <button type="button" data-action="close-modal" data-modal="modal-add-variable-income" aria-label="Cerrar"
-                        class="p-1.5 bg-slate-100 hover:bg-slate-200 active:scale-90 text-slate-500 rounded-lg transition-all cursor-pointer">
+                        class="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-90 text-slate-500 dark:text-slate-400 rounded-lg transition-all cursor-pointer">
                         <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
                 </div>
                 <form id="variable-income-form" class="flex flex-col flex-1 min-h-0">
                     <div class="px-5 sm:px-6 py-5 overflow-y-auto space-y-4 flex-1">
                         <div>
-                            <label for="variable-income-detail" class="block text-xs font-semibold text-slate-700 mb-1.5">Detalle</label>
+                            <label for="variable-income-detail" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Detalle</label>
                             <input type="text" id="variable-income-detail" required placeholder="Ej. Bono, Regalo cumpleaños, Cobro..."
-                                class="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-2xs hover:border-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-colors">
+                                class="w-full h-11 px-3.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-2xs hover:border-slate-400 dark:hover:border-slate-600 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-colors">
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label for="variable-income-amount" class="block text-xs font-semibold text-slate-700 mb-1.5">Monto</label>
-                                <div class="h-11 flex items-center bg-white border border-slate-300 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-colors">
-                                    <span data-currency-symbol class="h-full px-3.5 flex items-center text-xs font-bold text-slate-500 bg-slate-50 border-r border-slate-200 shrink-0">C$</span>
+                                <label for="variable-income-amount" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Monto</label>
+                                <div class="h-11 flex items-center bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 dark:hover:border-slate-600 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-colors">
+                                    <span data-currency-symbol class="h-full px-3.5 flex items-center text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-700 shrink-0">C$</span>
                                     <input type="number" id="variable-income-amount" required min="0.01" step="any" inputmode="decimal" placeholder="0.00"
-                                        class="w-full h-full px-3.5 text-sm font-bold text-slate-900 bg-transparent outline-none tabular-nums">
+                                        class="w-full h-full px-3.5 text-sm font-bold text-slate-900 dark:text-slate-100 bg-transparent outline-none tabular-nums">
                                 </div>
                             </div>
                             <div>
-                                <label for="variable-income-occurred-at" class="block text-xs font-semibold text-slate-700 mb-1.5">Fecha y Hora</label>
+                                <label for="variable-income-occurred-at" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Fecha y Hora</label>
                                 <input type="datetime-local" id="variable-income-occurred-at" required
-                                    class="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-medium text-slate-900 shadow-2xs hover:border-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-colors">
+                                    class="w-full h-11 px-3.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-medium text-slate-900 dark:text-slate-100 shadow-2xs hover:border-slate-400 dark:hover:border-slate-600 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-colors">
                             </div>
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-2">Categoría</label>
+                            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Categoría</label>
                             <div id="variable-income-category-grid" class="grid grid-cols-2 gap-2.5">
                                 <!-- Renderizado dinámico -->
                             </div>
                         </div>
                     </div>
 
-                    <div class="px-5 sm:px-6 py-4 border-t border-slate-200/80 bg-slate-50 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0 pb-safe sm:pb-4">
+                    <div class="px-5 sm:px-6 py-4 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0 pb-safe sm:pb-4">
                         <button type="button" data-action="close-modal" data-modal="modal-add-variable-income"
-                            class="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                            class="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                             Cancelar
                         </button>
                         <button type="submit" class="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer">
@@ -855,48 +885,48 @@
         <!-- ==========================================
              MODAL: AGREGAR INGRESO FIJO
              ========================================== -->
-        <div id="modal-add-fixed-income" data-modal-backdrop="modal-add-fixed-income" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center sm:p-4 transition-opacity duration-200">
-            <div class="modal-panel bg-white w-full max-w-lg sm:max-w-xl rounded-t-3xl sm:rounded-2xl border border-slate-200/80 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
-                <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mt-3 sm:hidden shrink-0"></div>
-                <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 flex items-center justify-between shrink-0">
+        <div id="modal-add-fixed-income" data-modal-backdrop="modal-add-fixed-income" class="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center sm:p-4 transition-opacity duration-200">
+            <div class="modal-panel bg-white dark:bg-slate-900 w-full max-w-lg sm:max-w-xl rounded-t-3xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
+                <div class="w-10 h-1 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto mt-3 sm:hidden shrink-0"></div>
+                <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
                     <div>
-                        <h3 class="text-base font-extrabold text-slate-900">Agregar Ingreso Fijo Mensual</h3>
+                        <h3 class="text-base font-extrabold text-slate-900 dark:text-slate-100">Agregar Ingreso Fijo Mensual</h3>
                         <p class="text-xs text-slate-400 hidden sm:block mt-0.5">Se suma automáticamente a tu presupuesto de cada mes.</p>
                     </div>
                     <button type="button" data-action="close-modal" data-modal="modal-add-fixed-income" aria-label="Cerrar"
-                        class="p-1.5 bg-slate-100 hover:bg-slate-200 active:scale-90 text-slate-500 rounded-lg transition-all cursor-pointer">
+                        class="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-90 text-slate-500 dark:text-slate-400 rounded-lg transition-all cursor-pointer">
                         <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
                 </div>
                 <form id="fixed-income-form" class="flex flex-col flex-1 min-h-0">
                     <div class="px-5 sm:px-6 py-5 overflow-y-auto space-y-4 flex-1">
                         <div>
-                            <label for="fixed-income-name" class="block text-xs font-semibold text-slate-700 mb-1.5">Nombre del ingreso fijo</label>
+                            <label for="fixed-income-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Nombre del ingreso fijo</label>
                             <input type="text" id="fixed-income-name" required placeholder="Ej. Salario Principal, Alquiler cobrado..."
-                                class="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-2xs hover:border-slate-400 focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10 outline-none transition-colors">
+                                class="w-full h-11 px-3.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-2xs hover:border-slate-400 dark:hover:border-slate-600 focus:border-slate-900 dark:focus:border-slate-300 focus:ring-4 focus:ring-slate-900/10 outline-none transition-colors">
                         </div>
                         <div>
-                            <label for="fixed-income-amount" class="block text-xs font-semibold text-slate-700 mb-1.5">Monto mensual</label>
-                            <div class="h-11 flex items-center bg-white border border-slate-300 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-colors">
-                                <span data-currency-symbol class="h-full px-3.5 flex items-center text-sm font-bold text-slate-500 bg-slate-50 border-r border-slate-200 shrink-0">C$</span>
+                            <label for="fixed-income-amount" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Monto mensual</label>
+                            <div class="h-11 flex items-center bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 dark:hover:border-slate-600 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-colors">
+                                <span data-currency-symbol class="h-full px-3.5 flex items-center text-sm font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-700 shrink-0">C$</span>
                                 <input type="number" id="fixed-income-amount" required min="0.01" step="any" inputmode="decimal" placeholder="0.00"
-                                    class="w-full h-full px-3.5 text-base font-bold text-slate-900 bg-transparent outline-none tabular-nums">
+                                    class="w-full h-full px-3.5 text-base font-bold text-slate-900 dark:text-slate-100 bg-transparent outline-none tabular-nums">
                             </div>
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-2">Categoría</label>
+                            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Categoría</label>
                             <div id="fixed-income-category-grid" class="grid grid-cols-2 gap-2.5">
                                 <!-- Renderizado dinámico -->
                             </div>
                         </div>
                     </div>
 
-                    <div class="px-5 sm:px-6 py-4 border-t border-slate-200/80 bg-slate-50 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0 pb-safe sm:pb-4">
+                    <div class="px-5 sm:px-6 py-4 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0 pb-safe sm:pb-4">
                         <button type="button" data-action="close-modal" data-modal="modal-add-fixed-income"
-                            class="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                            class="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                             Cancelar
                         </button>
-                        <button type="submit" class="w-full sm:w-auto px-5 py-2.5 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer">
+                        <button type="submit" class="w-full sm:w-auto px-5 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 active:scale-[0.99] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer">
                             Guardar Ingreso Fijo
                         </button>
                     </div>
@@ -907,54 +937,54 @@
         <!-- ==========================================
              MODAL: REGISTRAR GASTO DIARIO
              ========================================== -->
-        <div id="modal-add-daily-expense" data-modal-backdrop="modal-add-daily-expense" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center sm:p-4 transition-opacity duration-200">
-            <div class="modal-panel bg-white w-full max-w-lg sm:max-w-xl rounded-t-3xl sm:rounded-2xl border border-slate-200/80 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
-                <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mt-3 sm:hidden shrink-0"></div>
-                <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 flex items-center justify-between shrink-0">
+        <div id="modal-add-daily-expense" data-modal-backdrop="modal-add-daily-expense" class="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center sm:p-4 transition-opacity duration-200">
+            <div class="modal-panel bg-white dark:bg-slate-900 w-full max-w-lg sm:max-w-xl rounded-t-3xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
+                <div class="w-10 h-1 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto mt-3 sm:hidden shrink-0"></div>
+                <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
                     <div>
-                        <h3 class="text-base font-extrabold text-slate-900">Registrar Gasto Diario</h3>
+                        <h3 class="text-base font-extrabold text-slate-900 dark:text-slate-100">Registrar Gasto Diario</h3>
                         <p class="text-xs text-slate-400 hidden sm:block mt-0.5">Asigna categoría y fecha para tus reportes mensuales.</p>
                     </div>
                     <button type="button" data-action="close-modal" data-modal="modal-add-daily-expense" aria-label="Cerrar"
-                        class="p-1.5 bg-slate-100 hover:bg-slate-200 active:scale-90 text-slate-500 rounded-lg transition-all cursor-pointer">
+                        class="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-90 text-slate-500 dark:text-slate-400 rounded-lg transition-all cursor-pointer">
                         <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
                 </div>
                 <form id="daily-expense-form" class="flex flex-col flex-1 min-h-0">
                     <div class="px-5 sm:px-6 py-5 overflow-y-auto space-y-4 flex-1">
                         <div>
-                            <label for="daily-expense-detail" class="block text-xs font-semibold text-slate-700 mb-1.5">Detalle</label>
+                            <label for="daily-expense-detail" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Detalle</label>
                             <input type="text" id="daily-expense-detail" required placeholder="Ej. Almuerzo, Gasolina, Farmacia..."
-                                class="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-2xs hover:border-slate-400 focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10 outline-none transition-colors">
+                                class="w-full h-11 px-3.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-2xs hover:border-slate-400 dark:hover:border-slate-600 focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10 outline-none transition-colors">
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label for="daily-expense-amount" class="block text-xs font-semibold text-slate-700 mb-1.5">Monto</label>
-                                <div class="h-11 flex items-center bg-white border border-slate-300 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 focus-within:border-rose-500 focus-within:ring-4 focus-within:ring-rose-500/10 transition-colors">
-                                    <span data-currency-symbol class="h-full px-3.5 flex items-center text-xs font-bold text-slate-500 bg-slate-50 border-r border-slate-200 shrink-0">C$</span>
+                                <label for="daily-expense-amount" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Monto</label>
+                                <div class="h-11 flex items-center bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 dark:hover:border-slate-600 focus-within:border-rose-500 focus-within:ring-4 focus-within:ring-rose-500/10 transition-colors">
+                                    <span data-currency-symbol class="h-full px-3.5 flex items-center text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-700 shrink-0">C$</span>
                                     <input type="number" id="daily-expense-amount" required min="0.01" step="any" inputmode="decimal" placeholder="0.00"
-                                        class="w-full h-full px-3.5 text-sm font-bold text-slate-900 bg-transparent outline-none tabular-nums">
+                                        class="w-full h-full px-3.5 text-sm font-bold text-slate-900 dark:text-slate-100 bg-transparent outline-none tabular-nums">
                                 </div>
                             </div>
                             <div>
-                                <label for="daily-expense-occurred-at" class="block text-xs font-semibold text-slate-700 mb-1.5">Fecha y Hora</label>
+                                <label for="daily-expense-occurred-at" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Fecha y Hora</label>
                                 <input type="datetime-local" id="daily-expense-occurred-at" required
-                                    class="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-medium text-slate-900 shadow-2xs hover:border-slate-400 focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10 outline-none transition-colors">
+                                    class="w-full h-11 px-3.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-medium text-slate-900 dark:text-slate-100 shadow-2xs hover:border-slate-400 dark:hover:border-slate-600 focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10 outline-none transition-colors">
                             </div>
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-2">Categoría</label>
+                            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Categoría</label>
                             <div id="daily-category-grid" class="grid grid-cols-2 gap-2.5">
                                 <!-- Renderizado dinámico -->
                             </div>
                         </div>
                     </div>
 
-                    <div class="px-5 sm:px-6 py-4 border-t border-slate-200/80 bg-slate-50 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0 pb-safe sm:pb-4">
+                    <div class="px-5 sm:px-6 py-4 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0 pb-safe sm:pb-4">
                         <button type="button" data-action="close-modal" data-modal="modal-add-daily-expense"
-                            class="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                            class="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                             Cancelar
                         </button>
                         <button type="submit" class="w-full sm:w-auto px-5 py-2.5 bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer">
@@ -968,42 +998,42 @@
         <!-- ==========================================
              MODAL: AGREGAR GASTO FIJO
              ========================================== -->
-        <div id="modal-add-expense" data-modal-backdrop="modal-add-expense" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center sm:p-4 transition-opacity duration-200">
-            <div class="modal-panel bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl border border-slate-200/80 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
-                <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mt-3 sm:hidden shrink-0"></div>
-                <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 flex items-center justify-between shrink-0">
+        <div id="modal-add-expense" data-modal-backdrop="modal-add-expense" class="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center sm:p-4 transition-opacity duration-200">
+            <div class="modal-panel bg-white dark:bg-slate-900 w-full max-w-lg rounded-t-3xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
+                <div class="w-10 h-1 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto mt-3 sm:hidden shrink-0"></div>
+                <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
                     <div>
-                        <h3 class="text-base font-extrabold text-slate-900">Agregar Gasto Fijo Mensual</h3>
+                        <h3 class="text-base font-extrabold text-slate-900 dark:text-slate-100">Agregar Gasto Fijo Mensual</h3>
                         <p class="text-xs text-slate-400 hidden sm:block mt-0.5">Compromisos fijos que pagas mes a mes.</p>
                     </div>
                     <button type="button" data-action="close-modal" data-modal="modal-add-expense" aria-label="Cerrar"
-                        class="p-1.5 bg-slate-100 hover:bg-slate-200 active:scale-90 text-slate-500 rounded-lg transition-all cursor-pointer">
+                        class="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-90 text-slate-500 dark:text-slate-400 rounded-lg transition-all cursor-pointer">
                         <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
                 </div>
                 <form id="expense-form" class="flex flex-col flex-1 min-h-0">
                     <div class="px-5 sm:px-6 py-5 overflow-y-auto space-y-4 flex-1">
                         <div>
-                            <label for="expense-name" class="block text-xs font-semibold text-slate-700 mb-1.5">Nombre del gasto fijo</label>
+                            <label for="expense-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Nombre del gasto fijo</label>
                             <input type="text" id="expense-name" required placeholder="Ej. Renta, Internet, Gimnasio..."
-                                class="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-2xs hover:border-slate-400 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 outline-none transition-colors">
+                                class="w-full h-11 px-3.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-2xs hover:border-slate-400 dark:hover:border-slate-600 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 outline-none transition-colors">
                         </div>
                         <div>
-                            <label for="expense-amount" class="block text-xs font-semibold text-slate-700 mb-1.5">Monto mensual</label>
-                            <div class="h-11 flex items-center bg-white border border-slate-300 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 focus-within:border-amber-500 focus-within:ring-4 focus-within:ring-amber-500/10 transition-colors">
-                                <span data-currency-symbol class="h-full px-3.5 flex items-center text-sm font-bold text-slate-500 bg-slate-50 border-r border-slate-200 shrink-0">C$</span>
+                            <label for="expense-amount" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Monto mensual</label>
+                            <div class="h-11 flex items-center bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 dark:hover:border-slate-600 focus-within:border-amber-500 focus-within:ring-4 focus-within:ring-amber-500/10 transition-colors">
+                                <span data-currency-symbol class="h-full px-3.5 flex items-center text-sm font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-700 shrink-0">C$</span>
                                 <input type="number" id="expense-amount" required min="0.01" step="any" inputmode="decimal" placeholder="0.00"
-                                    class="w-full h-full px-3.5 text-base font-bold text-slate-900 bg-transparent outline-none tabular-nums">
+                                    class="w-full h-full px-3.5 text-base font-bold text-slate-900 dark:text-slate-100 bg-transparent outline-none tabular-nums">
                             </div>
                         </div>
                     </div>
 
-                    <div class="px-5 sm:px-6 py-4 border-t border-slate-200/80 bg-slate-50 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0 pb-safe sm:pb-4">
+                    <div class="px-5 sm:px-6 py-4 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0 pb-safe sm:pb-4">
                         <button type="button" data-action="close-modal" data-modal="modal-add-expense"
-                            class="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                            class="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                             Cancelar
                         </button>
-                        <button type="submit" class="w-full sm:w-auto px-5 py-2.5 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer">
+                        <button type="submit" class="w-full sm:w-auto px-5 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 active:scale-[0.99] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer">
                             Guardar Gasto Fijo
                         </button>
                     </div>
@@ -1014,62 +1044,62 @@
         <!-- ==========================================
              MODAL: AGREGAR META
              ========================================== -->
-        <div id="modal-add-goal" data-modal-backdrop="modal-add-goal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center sm:p-4 transition-opacity duration-200">
-            <div class="modal-panel bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl border border-slate-200/80 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
-                <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mt-3 sm:hidden shrink-0"></div>
-                <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 flex items-center justify-between shrink-0">
+        <div id="modal-add-goal" data-modal-backdrop="modal-add-goal" class="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center sm:p-4 transition-opacity duration-200">
+            <div class="modal-panel bg-white dark:bg-slate-900 w-full max-w-lg rounded-t-3xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
+                <div class="w-10 h-1 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto mt-3 sm:hidden shrink-0"></div>
+                <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
                     <div>
-                        <h3 class="text-base font-extrabold text-slate-900">Nueva Meta de Compra</h3>
+                        <h3 class="text-base font-extrabold text-slate-900 dark:text-slate-100">Nueva Meta de Compra</h3>
                         <p class="text-xs text-slate-400 hidden sm:block mt-0.5">Solo se descuenta del presupuesto cuando presionas Abonar.</p>
                     </div>
                     <button type="button" data-action="close-modal" data-modal="modal-add-goal" aria-label="Cerrar"
-                        class="p-1.5 bg-slate-100 hover:bg-slate-200 active:scale-90 text-slate-500 rounded-lg transition-all cursor-pointer">
+                        class="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-90 text-slate-500 dark:text-slate-400 rounded-lg transition-all cursor-pointer">
                         <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
                 </div>
                 <form id="goal-form" class="flex flex-col flex-1 min-h-0">
                     <div class="px-5 sm:px-6 py-5 overflow-y-auto space-y-4 flex-1">
                         <div>
-                            <label for="goal-name" class="block text-xs font-semibold text-slate-700 mb-1.5">¿Qué quieres comprar?</label>
+                            <label for="goal-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">¿Qué quieres comprar?</label>
                             <input type="text" id="goal-name" required placeholder="Ej. iPhone, Moto, Viaje..."
-                                class="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-2xs hover:border-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-colors">
+                                class="w-full h-11 px-3.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-2xs hover:border-slate-400 dark:hover:border-slate-600 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition-colors">
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label for="goal-target" class="block text-xs font-semibold text-slate-700 mb-1.5">Precio Total</label>
-                                <div class="h-11 flex items-center bg-white border border-slate-300 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-colors">
-                                    <span data-currency-symbol class="h-full px-3.5 flex items-center text-xs font-bold text-slate-500 bg-slate-50 border-r border-slate-200 shrink-0">C$</span>
+                                <label for="goal-target" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Precio Total</label>
+                                <div class="h-11 flex items-center bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 dark:hover:border-slate-600 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-colors">
+                                    <span data-currency-symbol class="h-full px-3.5 flex items-center text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-700 shrink-0">C$</span>
                                     <input type="number" id="goal-target" required min="0.01" step="any" inputmode="decimal" placeholder="0.00"
-                                        class="w-full h-full px-3.5 text-sm font-bold text-slate-900 bg-transparent outline-none tabular-nums">
+                                        class="w-full h-full px-3.5 text-sm font-bold text-slate-900 dark:text-slate-100 bg-transparent outline-none tabular-nums">
                                 </div>
                             </div>
                             <div>
-                                <label for="goal-monthly" class="block text-xs font-semibold text-slate-700 mb-1.5">Ahorro al Mes</label>
-                                <div class="h-11 flex items-center bg-white border border-slate-300 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-colors">
-                                    <span data-currency-symbol class="h-full px-3.5 flex items-center text-xs font-bold text-slate-500 bg-slate-50 border-r border-slate-200 shrink-0">C$</span>
+                                <label for="goal-monthly" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Ahorro al Mes</label>
+                                <div class="h-11 flex items-center bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 dark:hover:border-slate-600 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-colors">
+                                    <span data-currency-symbol class="h-full px-3.5 flex items-center text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-700 shrink-0">C$</span>
                                     <input type="number" id="goal-monthly" required min="0.01" step="any" inputmode="decimal" placeholder="0.00"
-                                        class="w-full h-full px-3.5 text-sm font-bold text-slate-900 bg-transparent outline-none tabular-nums">
+                                        class="w-full h-full px-3.5 text-sm font-bold text-slate-900 dark:text-slate-100 bg-transparent outline-none tabular-nums">
                                 </div>
                             </div>
                         </div>
                         <div>
-                            <label for="goal-saved" class="block text-xs font-semibold text-slate-700 mb-1.5">Ahorro inicial acumulado (Opcional)</label>
-                            <div class="h-11 flex items-center bg-white border border-slate-300 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-colors">
-                                <span data-currency-symbol class="h-full px-3.5 flex items-center text-xs font-bold text-slate-500 bg-slate-50 border-r border-slate-200 shrink-0">C$</span>
+                            <label for="goal-saved" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Ahorro inicial acumulado (Opcional)</label>
+                            <div class="h-11 flex items-center bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 dark:hover:border-slate-600 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-colors">
+                                <span data-currency-symbol class="h-full px-3.5 flex items-center text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-700 shrink-0">C$</span>
                                 <input type="number" id="goal-saved" min="0" step="any" inputmode="decimal" placeholder="0.00"
-                                    class="w-full h-full px-3.5 text-sm font-medium text-slate-900 bg-transparent outline-none tabular-nums">
+                                    class="w-full h-full px-3.5 text-sm font-medium text-slate-900 dark:text-slate-100 bg-transparent outline-none tabular-nums">
                             </div>
                         </div>
 
-                        <div id="goal-preview" class="hidden bg-emerald-50 p-3.5 rounded-xl border border-emerald-200 flex items-center justify-between">
-                            <span class="text-xs font-medium text-emerald-800">Lo comprarás en:</span>
-                            <span id="goal-preview-time" class="text-xs font-extrabold text-emerald-700">--</span>
+                        <div id="goal-preview" class="hidden bg-emerald-50 dark:bg-emerald-950/60 p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-800/70 flex items-center justify-between">
+                            <span class="text-xs font-medium text-emerald-800 dark:text-emerald-300">Lo comprarás en:</span>
+                            <span id="goal-preview-time" class="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">--</span>
                         </div>
                     </div>
 
-                    <div class="px-5 sm:px-6 py-4 border-t border-slate-200/80 bg-slate-50 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0 pb-safe sm:pb-4">
+                    <div class="px-5 sm:px-6 py-4 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0 pb-safe sm:pb-4">
                         <button type="button" data-action="close-modal" data-modal="modal-add-goal"
-                            class="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                            class="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                             Cancelar
                         </button>
                         <button type="submit" class="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer">
@@ -1083,37 +1113,37 @@
         <!-- ==========================================
              MODAL: TASA DE CAMBIO
              ========================================== -->
-        <div id="modal-exchange-rate" data-modal-backdrop="modal-exchange-rate" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center sm:p-4 transition-opacity duration-200">
-            <div class="modal-panel bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-200/80 shadow-2xl overflow-hidden flex flex-col">
-                <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mt-3 sm:hidden shrink-0"></div>
-                <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 flex items-center justify-between shrink-0">
-                    <h3 class="text-base font-extrabold text-slate-900">Tasa de Cambio (Offline)</h3>
+        <div id="modal-exchange-rate" data-modal-backdrop="modal-exchange-rate" class="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center sm:p-4 transition-opacity duration-200">
+            <div class="modal-panel bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col">
+                <div class="w-10 h-1 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto mt-3 sm:hidden shrink-0"></div>
+                <div class="px-5 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
+                    <h3 class="text-base font-extrabold text-slate-900 dark:text-slate-100">Tasa de Cambio (Offline)</h3>
                     <button type="button" data-action="close-modal" data-modal="modal-exchange-rate" aria-label="Cerrar"
-                        class="p-1.5 bg-slate-100 hover:bg-slate-200 active:scale-90 text-slate-500 rounded-lg transition-all cursor-pointer">
+                        class="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-90 text-slate-500 dark:text-slate-400 rounded-lg transition-all cursor-pointer">
                         <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
                 </div>
                 <form id="exchange-rate-form" class="flex flex-col">
                     <div class="px-5 sm:px-6 py-5 space-y-4">
-                        <p class="text-xs text-slate-500 leading-relaxed">
+                        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                             Define cuántos Córdobas (C$) equivale 1 Dólar ($). Todos los montos se convierten automáticamente al alternar moneda.
                         </p>
                         <div>
-                            <label for="exchange-rate-input" class="block text-xs font-semibold text-slate-700 mb-1.5">1 USD ($) en Córdobas (C$)</label>
-                            <div class="h-11 flex items-center bg-white border border-slate-300 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-colors">
-                                <span class="h-full px-3.5 flex items-center text-sm font-bold text-slate-500 bg-slate-50 border-r border-slate-200 shrink-0">C$</span>
+                            <label for="exchange-rate-input" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">1 USD ($) en Córdobas (C$)</label>
+                            <div class="h-11 flex items-center bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xs overflow-hidden hover:border-slate-400 dark:hover:border-slate-600 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-colors">
+                                <span class="h-full px-3.5 flex items-center text-sm font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-700 shrink-0">C$</span>
                                 <input type="number" id="exchange-rate-input" required min="0.01" step="any" inputmode="decimal" placeholder="36.62"
-                                    class="w-full h-full px-3.5 text-base font-bold text-slate-900 bg-transparent outline-none tabular-nums">
+                                    class="w-full h-full px-3.5 text-base font-bold text-slate-900 dark:text-slate-100 bg-transparent outline-none tabular-nums">
                             </div>
                         </div>
                     </div>
 
-                    <div class="px-5 sm:px-6 py-4 border-t border-slate-200/80 bg-slate-50 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pb-safe sm:pb-4">
+                    <div class="px-5 sm:px-6 py-4 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pb-safe sm:pb-4">
                         <button type="button" data-action="close-modal" data-modal="modal-exchange-rate"
-                            class="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                            class="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                             Cancelar
                         </button>
-                        <button type="submit" class="w-full sm:w-auto px-5 py-2.5 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer">
+                        <button type="submit" class="w-full sm:w-auto px-5 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 active:scale-[0.99] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer">
                             Guardar Tasa
                         </button>
                     </div>
@@ -1124,17 +1154,17 @@
         <!-- ==========================================
              MODAL: CONFIRMAR REINICIO
              ========================================== -->
-        <div id="reset-modal" data-modal-backdrop="reset-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4 transition-opacity duration-200">
-            <div class="modal-panel bg-white rounded-2xl border border-slate-200/80 max-w-xs w-full p-6 shadow-2xl space-y-4 text-center">
-                <div class="w-11 h-11 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+        <div id="reset-modal" data-modal-backdrop="reset-modal" class="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs z-50 hidden items-center justify-center p-4 transition-opacity duration-200">
+            <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 max-w-xs w-full p-6 shadow-2xl space-y-4 text-center">
+                <div class="w-11 h-11 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
                     <i data-lucide="alert-triangle" class="w-5 h-5"></i>
                 </div>
                 <div>
-                    <h3 class="text-base font-extrabold text-slate-900">¿Reiniciar todo?</h3>
-                    <p class="text-xs text-slate-500 mt-1 leading-relaxed">Se borrarán tus datos actuales para empezar desde cero.</p>
+                    <h3 class="text-base font-extrabold text-slate-900 dark:text-slate-100">¿Reiniciar todo?</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">Se borrarán tus datos actuales para empezar desde cero.</p>
                 </div>
                 <div class="flex gap-2.5 pt-1">
-                    <button type="button" data-action="close-modal" data-modal="reset-modal" class="flex-1 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer">
+                    <button type="button" data-action="close-modal" data-modal="reset-modal" class="flex-1 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold rounded-xl text-xs transition-colors cursor-pointer">
                         Cancelar
                     </button>
                     <button type="button" data-action="confirm-reset" class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer">

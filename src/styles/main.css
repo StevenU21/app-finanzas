@@ -5,6 +5,32 @@
 @import "@fontsource/inter/800.css";
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --chart-grid: #e2e8f0;
+  --chart-axis: #cbd5e1;
+  --chart-highlight: #f1f5f9;
+  --chart-empty: #e2e8f0;
+  --chart-empty-selected: #94a3b8;
+  --chart-text-strong: #0f172a;
+  --chart-text-muted: #64748b;
+  --chart-donut-track: #f1f5f9;
+}
+
+html.dark {
+  color-scheme: dark;
+  --chart-grid: #334155;
+  --chart-axis: #475569;
+  --chart-highlight: #1e293b;
+  --chart-empty: #334155;
+  --chart-empty-selected: #64748b;
+  --chart-text-strong: #f8fafc;
+  --chart-text-muted: #94a3b8;
+  --chart-donut-track: #1e293b;
+}
+
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 }

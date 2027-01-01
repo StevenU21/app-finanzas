@@ -17,7 +17,7 @@ import type {
   GoalTimeline,
   VariableIncomeItem,
 } from './dtos';
-import { CurrencyCode } from './enums';
+import { CurrencyCode, ThemeMode } from './enums';
 import { isIncomeCategory } from './incomeCategories';
 import { MoneyService } from './money';
 
@@ -229,6 +229,17 @@ export const FinanceService = {
     return {
       ...state,
       displayCurrency: currency,
+      updatedAt: nowIso,
+    };
+  },
+
+  setTheme(state: BudgetState, theme: ThemeMode, nowIso: string = new Date().toISOString()): BudgetState {
+    if (state.theme === theme) {
+      return state;
+    }
+    return {
+      ...state,
+      theme,
       updatedAt: nowIso,
     };
   },
@@ -563,6 +574,7 @@ export const FinanceService = {
     return {
       schemaVersion: 4,
       displayCurrency: state.displayCurrency,
+      theme: state.theme,
       exchangeRateNioPerUsd: state.exchangeRateNioPerUsd,
       fixedIncomes: [],
       variableIncomes: [],

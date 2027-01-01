@@ -19,10 +19,12 @@ import {
   IncomeSubTab,
   ModalId,
   TabId,
+  ThemeMode,
 } from '../domain/enums';
 import { FinanceService } from '../domain/financeService';
 import { isIncomeCategory } from '../domain/incomeCategories';
 import { MoneyService } from '../domain/money';
+import { syncAndroidStatusBarTheme } from '../native/androidBridge';
 import { copyTextToClipboard, exportBackupFile } from '../native/backupBridge';
 import type { BudgetRepository } from '../storage/budgetRepository';
 import { renderIcons } from './icons';
@@ -43,6 +45,8 @@ import {
   buildIncomeCategoryPickerGridHtml,
   buildVariableIncomesListHtml,
 } from './templates';
+
+const THEME_CACHE_KEY = 'finanzameta_theme';
 
 const TAB_ORDER: readonly TabId[] = [
   TabId.RESUMEN,
@@ -375,6 +379,13 @@ export class AppController {
           }
           break;
         }
+        case 'set-theme': {
+          const theme = actionEl.dataset.theme as ThemeMode | undefined;
+          if (theme === ThemeMode.LIGHT || theme === ThemeMode.DARK) {
+            this.handleSetTheme(theme);
+          }
+          break;
+        }
         case 'open-modal': {
           const modalId = actionEl.dataset.modal as ModalId | undefined;
           if (modalId && ALL_MODALS.includes(modalId)) {
@@ -647,13 +658,13 @@ export class AppController {
     const fixedView = byId('incomes-subview-fixed');
 
     if (subtab === IncomeSubTab.VARIABLE) {
-      varBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white text-slate-900 shadow-xs transition-all';
-      fixedBtn.className = 'py-2 rounded-xl text-xs font-bold text-slate-500 transition-all';
+      varBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs transition-all cursor-pointer';
+      fixedBtn.className = 'py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 transition-all cursor-pointer';
       varView.classList.remove('hidden');
       fixedView.classList.add('hidden');
     } else {
-      fixedBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white text-slate-900 shadow-xs transition-all';
-      varBtn.className = 'py-2 rounded-xl text-xs font-bold text-slate-500 transition-all';
+      fixedBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs transition-all cursor-pointer';
+      varBtn.className = 'py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 transition-all cursor-pointer';
       fixedView.classList.remove('hidden');
       varView.classList.add('hidden');
     }
@@ -667,13 +678,13 @@ export class AppController {
     const fixedView = byId('expenses-subview-fixed');
 
     if (subtab === ExpenseSubTab.DAILY) {
-      dailyBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white text-slate-900 shadow-xs transition-all';
-      fixedBtn.className = 'py-2 rounded-xl text-xs font-bold text-slate-500 transition-all';
+      dailyBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs transition-all cursor-pointer';
+      fixedBtn.className = 'py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 transition-all cursor-pointer';
       dailyView.classList.remove('hidden');
       fixedView.classList.add('hidden');
     } else {
-      fixedBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white text-slate-900 shadow-xs transition-all';
-      dailyBtn.className = 'py-2 rounded-xl text-xs font-bold text-slate-500 transition-all';
+      fixedBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs transition-all cursor-pointer';
+      dailyBtn.className = 'py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 transition-all cursor-pointer';
       fixedView.classList.remove('hidden');
       dailyView.classList.add('hidden');
     }
@@ -718,8 +729,8 @@ export class AppController {
     if (headerSettingsBtn) {
       headerSettingsBtn.className =
         tabName === TabId.CONFIGURACION
-          ? 'p-2 text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl transition-colors cursor-pointer'
-          : 'p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 active:bg-slate-100 rounded-xl transition-colors cursor-pointer';
+          ? 'p-2 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/70 rounded-xl transition-colors cursor-pointer'
+          : 'p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-100 dark:active:bg-slate-800 rounded-xl transition-colors cursor-pointer';
     }
 
     TAB_ORDER.forEach((v) => {
@@ -737,21 +748,21 @@ export class AppController {
         }
         if (navBtn) {
           navBtn.className =
-            'flex flex-col items-center justify-center py-1.5 rounded-2xl text-emerald-600 bg-emerald-50/80 transition-all duration-200 active:scale-95 relative';
+            'flex flex-col items-center justify-center py-1.5 rounded-2xl text-emerald-600 dark:text-emerald-400 bg-emerald-50/80 dark:bg-emerald-950/60 transition-all duration-200 active:scale-95 relative';
         }
         if (desktopNavBtn) {
           desktopNavBtn.className =
-            'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold bg-emerald-50 text-emerald-700 transition-all cursor-pointer';
+            'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 transition-all cursor-pointer';
         }
       } else {
         section.classList.add('hidden');
         if (navBtn) {
           navBtn.className =
-            'flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 hover:text-slate-600 transition-all duration-200 active:scale-95 relative';
+            'flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-all duration-200 active:scale-95 relative';
         }
         if (desktopNavBtn) {
           desktopNavBtn.className =
-            'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all cursor-pointer';
+            'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-all cursor-pointer';
         }
       }
     });
@@ -842,6 +853,15 @@ export class AppController {
     this.showToast(
       `Moneda: ${currency === CurrencyCode.NIO ? 'Córdobas (C$)' : 'Dólares ($)'} · Tasa C$ ${this.state.exchangeRateNioPerUsd}`,
     );
+  }
+
+  private handleSetTheme(theme: ThemeMode): void {
+    if (this.state.theme === theme) {
+      return;
+    }
+    this.persistAndSetState(FinanceService.setTheme(this.state, theme));
+    this.updateThemeUI();
+    this.showToast(theme === ThemeMode.DARK ? 'Modo oscuro activado' : 'Modo claro activado');
   }
 
   private handleUpdateFixedIncomeAmount(id: string, val: string): void {
@@ -1070,8 +1090,8 @@ export class AppController {
     const expBtn = byId('analytics-mode-expenses');
     const incBtn = byId('analytics-mode-incomes');
     if (this.analyticsMode === AnalyticsMode.EXPENSES) {
-      expBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white text-rose-600 shadow-xs transition-all';
-      incBtn.className = 'py-2 rounded-xl text-xs font-bold text-slate-500 transition-all';
+      expBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-xs transition-all cursor-pointer';
+      incBtn.className = 'py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 transition-all cursor-pointer';
 
       const dashboard = AnalyticsService.calculateMonthDashboard(this.state, this.selectedMonthKey, now);
       byId('analytics-dashboard-content').innerHTML = buildAnalyticsDashboardHtml(
@@ -1081,8 +1101,8 @@ export class AppController {
         this.showZeroCategories,
       );
     } else {
-      incBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white text-emerald-600 shadow-xs transition-all';
-      expBtn.className = 'py-2 rounded-xl text-xs font-bold text-slate-500 transition-all';
+      incBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-xs transition-all cursor-pointer';
+      expBtn.className = 'py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 transition-all cursor-pointer';
 
       const dashboard = AnalyticsService.calculateIncomeDashboard(this.state, this.selectedMonthKey, now);
       byId('analytics-dashboard-content').innerHTML = buildIncomeAnalyticsDashboardHtml(
@@ -1168,6 +1188,33 @@ export class AppController {
     this.showToast('Respaldo importado correctamente');
   }
 
+  private updateThemeUI(): void {
+    const isDark = this.state.theme === ThemeMode.DARK;
+    document.documentElement.classList.toggle('dark', isDark);
+
+    try {
+      localStorage.setItem(THEME_CACHE_KEY, this.state.theme);
+    } catch {
+      // Ignore storage failures in restricted environments
+    }
+
+    void syncAndroidStatusBarTheme(this.state.theme);
+
+    document.querySelectorAll<HTMLElement>('[data-theme-btn="light"]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(!isDark));
+      btn.className = !isDark
+        ? 'py-2 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs flex items-center justify-center gap-1.5 cursor-pointer'
+        : 'py-2 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5 cursor-pointer';
+    });
+
+    document.querySelectorAll<HTMLElement>('[data-theme-btn="dark"]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(isDark));
+      btn.className = isDark
+        ? 'py-2 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs flex items-center justify-center gap-1.5 cursor-pointer'
+        : 'py-2 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5 cursor-pointer';
+    });
+  }
+
   private updateCurrencyUI(): void {
     const symbol = MoneyService.getCurrencySymbol(this.state.displayCurrency);
 
@@ -1176,11 +1223,11 @@ export class AppController {
       btn.className =
         this.state.displayCurrency === CurrencyCode.NIO
           ? isSettings
-            ? 'py-2 rounded-lg text-xs font-bold transition-all bg-white text-emerald-700 shadow-xs cursor-pointer'
-            : 'px-2.5 py-1 rounded-lg text-xs font-bold transition-all bg-white text-emerald-700 shadow-xs cursor-pointer'
+            ? 'py-2 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs cursor-pointer'
+            : 'px-2.5 py-1 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs cursor-pointer'
           : isSettings
-            ? 'py-2 rounded-lg text-xs font-bold transition-all text-slate-500 cursor-pointer'
-            : 'px-2.5 py-1 rounded-lg text-xs font-bold transition-all text-slate-500 cursor-pointer';
+            ? 'py-2 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 cursor-pointer'
+            : 'px-2.5 py-1 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 cursor-pointer';
     });
 
     document.querySelectorAll<HTMLElement>('[data-currency-btn="USD"]').forEach((btn) => {
@@ -1188,11 +1235,11 @@ export class AppController {
       btn.className =
         this.state.displayCurrency === CurrencyCode.USD
           ? isSettings
-            ? 'py-2 rounded-lg text-xs font-bold transition-all bg-white text-emerald-700 shadow-xs cursor-pointer'
-            : 'px-2.5 py-1 rounded-lg text-xs font-bold transition-all bg-white text-emerald-700 shadow-xs cursor-pointer'
+            ? 'py-2 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs cursor-pointer'
+            : 'px-2.5 py-1 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs cursor-pointer'
           : isSettings
-            ? 'py-2 rounded-lg text-xs font-bold transition-all text-slate-500 cursor-pointer'
-            : 'px-2.5 py-1 rounded-lg text-xs font-bold transition-all text-slate-500 cursor-pointer';
+            ? 'py-2 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 cursor-pointer'
+            : 'px-2.5 py-1 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 cursor-pointer';
     });
 
     document.querySelectorAll<HTMLElement>('[data-currency-symbol]').forEach((el) => {
@@ -1335,6 +1382,7 @@ export class AppController {
 
   private renderAll(): void {
     const summary = FinanceService.calculateSummary(this.state);
+    this.updateThemeUI();
     this.updateNavigationUI(this.activeTab);
     this.updateCurrencyUI();
     this.updateSummaryUI(summary);

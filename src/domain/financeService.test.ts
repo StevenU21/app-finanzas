@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import { describe, expect, it } from 'vitest';
 import { createDefaultBudgetState } from './dtos';
-import { CurrencyCode, ExpenseCategory, IncomeCategory } from './enums';
+import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
 import { FinanceService } from './financeService';
 import { MoneyService } from './money';
 
@@ -53,6 +53,24 @@ describe('FinanceService', () => {
     expect(summary.totalIncomeNio).toBe('0.0000');
     expect(summary.totalOutflowNio).toBe('0.0000');
     expect(summary.remainingNio).toBe('0.0000');
+  });
+
+  it('defaults theme to light, updates via setTheme, and preserves theme on resetBudget', () => {
+    const nowIso = '2026-12-27T12:00:00.000Z';
+    const initial = createDefaultBudgetState(nowIso);
+    expect(initial.theme).toBe(ThemeMode.LIGHT);
+
+    // No-op when setting the same theme returns the exact same state reference
+    expect(FinanceService.setTheme(initial, ThemeMode.LIGHT, nowIso)).toBe(initial);
+
+    const darkState = FinanceService.setTheme(initial, ThemeMode.DARK, '2026-12-28T08:00:00.000Z');
+    expect(darkState.theme).toBe(ThemeMode.DARK);
+    expect(darkState.updatedAt).toBe('2026-12-28T08:00:00.000Z');
+
+    const withExpense = FinanceService.addExpense(darkState, { name: 'Agua', amountDisplay: '150' }, nowIso) ?? darkState;
+    const resetState = FinanceService.resetBudget(withExpense, '2026-12-29T00:00:00.000Z');
+    expect(resetState.theme).toBe(ThemeMode.DARK);
+    expect(resetState.expenses).toEqual([]);
   });
 
   it('fixes the day-31 month overflow bug in calculateGoalTime', () => {

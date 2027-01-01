@@ -10,9 +10,12 @@ async function bootstrap(): Promise<void> {
   const controller = new AppController(initialState, repository);
   controller.init();
 
-  await initAndroidBridge({
-    handleBackButton: () => controller.handleHardwareBack(),
-  });
+  await initAndroidBridge(
+    {
+      handleBackButton: () => controller.handleHardwareBack(),
+    },
+    initialState.theme,
+  );
 }
 
 window.addEventListener('DOMContentLoaded', () => {

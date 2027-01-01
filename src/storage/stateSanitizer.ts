@@ -9,7 +9,7 @@ import {
   type GoalItem,
   type VariableIncomeItem,
 } from '../domain/dtos';
-import { CurrencyCode, IncomeCategory } from '../domain/enums';
+import { CurrencyCode, IncomeCategory, ThemeMode } from '../domain/enums';
 import { isIncomeCategory } from '../domain/incomeCategories';
 import { MoneyService } from '../domain/money';
 
@@ -36,6 +36,10 @@ interface LegacyStateV1 {
 
 function isValidCurrency(val: unknown): val is CurrencyCode {
   return val === CurrencyCode.NIO || val === CurrencyCode.USD;
+}
+
+function isValidTheme(val: unknown): val is ThemeMode {
+  return val === ThemeMode.LIGHT || val === ThemeMode.DARK;
 }
 
 function sanitizeIso(val: unknown, fallback: string): string {
@@ -149,6 +153,7 @@ function sanitizeGoals(rawGoals: unknown, nowIso: string): GoalItem[] {
 
 function sanitizeCommonMeta(data: Record<string, unknown>, nowIso: string) {
   const displayCurrency = isValidCurrency(data.displayCurrency) ? data.displayCurrency : CurrencyCode.NIO;
+  const theme = isValidTheme(data.theme) ? data.theme : ThemeMode.LIGHT;
   const parsedRate = MoneyService.parseDecimal(
     typeof data.exchangeRateNioPerUsd === 'string' || typeof data.exchangeRateNioPerUsd === 'number'
       ? data.exchangeRateNioPerUsd
@@ -160,6 +165,7 @@ function sanitizeCommonMeta(data: Record<string, unknown>, nowIso: string) {
 
   return {
     displayCurrency,
+    theme,
     exchangeRateNioPerUsd,
     updatedAt: sanitizeIso(data.updatedAt, nowIso),
   };
@@ -292,6 +298,7 @@ export function migrateLegacyV1ToV4(rawJson: string): BudgetState | null {
     return {
       schemaVersion: 4,
       displayCurrency,
+      theme: ThemeMode.LIGHT,
       exchangeRateNioPerUsd: DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
       fixedIncomes: scalarIncomeToFixedIncomes(parsed.income, nowIso),
       variableIncomes: [],

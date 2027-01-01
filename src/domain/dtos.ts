@@ -1,4 +1,4 @@
-import { CurrencyCode, ExpenseCategory, IncomeCategory } from './enums';
+import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
 
 export const DEFAULT_EXCHANGE_RATE_NIO_PER_USD = '36.62';
 
@@ -59,6 +59,7 @@ export interface GoalItem {
 export interface BudgetState {
   readonly schemaVersion: 4;
   readonly displayCurrency: CurrencyCode;
+  readonly theme: ThemeMode;
   readonly exchangeRateNioPerUsd: string;
   readonly fixedIncomes: readonly FixedIncomeItem[];
   readonly variableIncomes: readonly VariableIncomeItem[];
@@ -199,6 +200,7 @@ export function createDefaultBudgetState(nowIso: string = new Date().toISOString
   return {
     schemaVersion: 4,
     displayCurrency: CurrencyCode.NIO,
+    theme: ThemeMode.LIGHT,
     exchangeRateNioPerUsd: DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
     fixedIncomes: [],
     variableIncomes: [],
