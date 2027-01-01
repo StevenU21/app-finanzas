@@ -1,4 +1,5 @@
 import { AnalyticsService } from '../../domain/analyticsService';
+import { BudgetSummaryService } from '../../domain/budgetSummaryService';
 import { CATEGORY_META_MAP, EXPENSE_CATEGORIES, isExpenseCategory } from '../../domain/categories';
 import {
   formatMonthLabel,
@@ -10,8 +11,9 @@ import {
 } from '../../domain/dateUtils';
 import type { BudgetSummary } from '../../domain/dtos';
 import { ExpenseCategory, ExpenseSubTab, ModalId, TabId } from '../../domain/enums';
-import { FinanceService } from '../../domain/financeService';
+import { ExpenseService } from '../../domain/expenseService';
 import { MoneyService } from '../../domain/money';
+import { EXPENSE_CATEGORY_STYLES } from '../categoryStyles';
 import { byId, escapeHtml, setActiveAttr, updateReturnToCurrentMonthButton } from '../dom';
 import { renderIcons } from '../icons';
 import type { AppView, AppViewContext } from '../types';
@@ -159,6 +161,7 @@ export function renderFixedExpensesListHtml(rows: readonly FixedExpenseRowVm[]):
 export function renderExpenseCategoryPickerGridHtml(selectedCategory: ExpenseCategory): string {
   return EXPENSE_CATEGORIES.map((cat) => {
     const isSelected = cat.code === selectedCategory;
+    const style = EXPENSE_CATEGORY_STYLES[cat.code];
     return `
       <button type="button" data-action="pick-daily-category" data-category="${cat.code}"
         class="px-2.5 py-2 rounded-xl border text-left flex items-center gap-2 transition-colors cursor-pointer ${
@@ -166,8 +169,8 @@ export function renderExpenseCategoryPickerGridHtml(selectedCategory: ExpenseCat
             ? 'border-rose-500 bg-rose-50/80 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
             : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-700'
         }">
-        <span class="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${cat.badgeClass}">
-          <i data-lucide="${cat.icon}" class="w-3.5 h-3.5"></i>
+        <span class="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${style.badgeClass}">
+          <i data-lucide="${style.icon}" class="w-3.5 h-3.5"></i>
         </span>
         <span class="text-xs font-semibold truncate">${escapeHtml(cat.label)}</span>
       </button>
@@ -196,15 +199,15 @@ export class ExpensesView implements AppView {
       const occurredAtInput = byId<HTMLInputElement>('daily-expense-occurred-at');
 
       const occurredAtIso = fromDateTimeLocalInputValue(occurredAtInput.value);
-      const nextState = FinanceService.addDailyExpense(ctx.getState(), {
+      const result = ExpenseService.addDailyExpense(ctx.getState(), {
         detail: detailInput.value,
         amountDisplay: amountInput.value,
         category: this.selectedFormCategory,
         occurredAtIso,
       });
 
-      if (!nextState) {
-        ctx.showToast('Ingresa un detalle y monto válido', true);
+      if (!result.ok) {
+        ctx.showToast(result.error, true);
         return;
       }
 
@@ -213,7 +216,7 @@ export class ExpensesView implements AppView {
       dailyExpenseForm.reset();
 
       ctx.closeModal(ModalId.ADD_DAILY_EXPENSE);
-      ctx.commitState(nextState);
+      ctx.commitState(result.value);
       this.setSubTab(ExpenseSubTab.DAILY);
       ctx.markViewsDirty();
       ctx.refreshShell();
@@ -228,13 +231,13 @@ export class ExpensesView implements AppView {
       const nameInput = byId<HTMLInputElement>('expense-name');
       const amountInput = byId<HTMLInputElement>('expense-amount');
 
-      const nextState = FinanceService.addExpense(ctx.getState(), {
+      const result = ExpenseService.addExpense(ctx.getState(), {
         name: nameInput.value,
         amountDisplay: amountInput.value,
       });
 
-      if (!nextState) {
-        ctx.showToast('Ingresa un nombre y monto válido', true);
+      if (!result.ok) {
+        ctx.showToast(result.error, true);
         return;
       }
 
@@ -242,7 +245,7 @@ export class ExpensesView implements AppView {
       expenseForm.reset();
 
       ctx.closeModal(ModalId.ADD_EXPENSE);
-      ctx.commitState(nextState);
+      ctx.commitState(result.value);
       this.setSubTab(ExpenseSubTab.FIXED);
       ctx.markViewsDirty();
       ctx.refreshShell();
@@ -297,7 +300,7 @@ export class ExpensesView implements AppView {
       case 'delete-daily-expense': {
         const id = el.dataset.id;
         if (id) {
-          ctx.commitState(FinanceService.deleteDailyExpense(ctx.getState(), id));
+          ctx.commitState(ExpenseService.deleteDailyExpense(ctx.getState(), id));
           ctx.markViewsDirty();
           ctx.refreshShell();
           ctx.renderActiveView();
@@ -308,7 +311,7 @@ export class ExpensesView implements AppView {
       case 'delete-expense': {
         const id = el.dataset.id;
         if (id) {
-          ctx.commitState(FinanceService.deleteExpense(ctx.getState(), id));
+          ctx.commitState(ExpenseService.deleteExpense(ctx.getState(), id));
           ctx.markViewsDirty();
           ctx.refreshShell();
           ctx.renderActiveView();
@@ -325,13 +328,14 @@ export class ExpensesView implements AppView {
     if (action !== 'update-expense') {
       return false;
     }
-    if (MoneyService.tryParseNonNegative(value) === null) {
+    const result = ExpenseService.updateExpenseAmount(ctx.getState(), id, value);
+    if (!result.ok) {
       return true;
     }
 
-    const nextState = FinanceService.updateExpenseAmount(ctx.getState(), id, value);
+    const nextState = result.value;
     ctx.commitInlineState(nextState);
-    const summary = FinanceService.calculateSummary(nextState);
+    const summary = BudgetSummaryService.calculateSummary(nextState);
     ctx.markViewsDirty([TabId.RESUMEN, TabId.ANALISIS, TabId.CONFIGURACION]);
     ctx.refreshShell(summary);
 
@@ -345,7 +349,7 @@ export class ExpensesView implements AppView {
     const updated = nextState.expenses.find((e) => e.id === id);
     const pctEl = document.getElementById(`exp-pct-${id}`);
     if (updated && pctEl) {
-      const pct = FinanceService.calculatePercentOfTotal(updated.amountNio, summary.totalIncomeNio);
+      const pct = BudgetSummaryService.calculatePercentOfTotal(updated.amountNio, summary.totalIncomeNio);
       pctEl.textContent = `${pct}% del ingreso`;
     }
     return true;
@@ -407,7 +411,7 @@ export class ExpensesView implements AppView {
     const pills: ExpenseFilterPillVm[] = EXPENSE_CATEGORIES.map((cat) => ({
       code: cat.code,
       label: cat.label,
-      icon: cat.icon,
+      icon: EXPENSE_CATEGORY_STYLES[cat.code].icon,
       count: countByCat.get(cat.code) ?? 0,
       isActive: this.selectedCategoryFilter === cat.code,
     }));
@@ -425,12 +429,13 @@ export class ExpensesView implements AppView {
     );
     const rows: DailyExpenseRowVm[] = items.map((item) => {
       const meta = CATEGORY_META_MAP[item.category];
+      const style = EXPENSE_CATEGORY_STYLES[item.category];
       return {
         id: item.id,
         detail: item.detail,
         categoryLabel: meta.label,
-        categoryIcon: meta.icon,
-        badgeClass: meta.badgeClass,
+        categoryIcon: style.icon,
+        badgeClass: style.badgeClass,
         formattedAmount: MoneyService.formatDisplay(item.amountNio, state.displayCurrency, rate),
         formattedDate: formatShortDateTime(item.occurredAt),
       };
@@ -457,7 +462,7 @@ export class ExpensesView implements AppView {
     const rows: FixedExpenseRowVm[] = state.expenses.map((exp) => ({
       id: exp.id,
       name: exp.name,
-      pct: FinanceService.calculatePercentOfTotal(exp.amountNio, summary.totalIncomeNio),
+      pct: BudgetSummaryService.calculatePercentOfTotal(exp.amountNio, summary.totalIncomeNio),
       inputVal: MoneyService.formatInputValue(exp.amountNio, state.displayCurrency, rate),
       symbol,
     }));

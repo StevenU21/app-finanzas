@@ -6,6 +6,7 @@ import type { IncomeDashboardData, MonthDashboardData } from '../../domain/dtos'
 import { AnalyticsMode, CurrencyCode, TabId } from '../../domain/enums';
 import { INCOME_CATEGORY_META_MAP } from '../../domain/incomeCategories';
 import { MoneyService } from '../../domain/money';
+import { EXPENSE_CATEGORY_STYLES, INCOME_CATEGORY_STYLES } from '../categoryStyles';
 import {
   buildCategoryDonutSvg,
   buildIncomeColumnChartSvg,
@@ -82,10 +83,11 @@ export function renderExpenseAnalyticsDashboardHtml(
     .slice(0, 4)
     .map((c) => {
       const meta = CATEGORY_META_MAP[c.category];
+      const style = EXPENSE_CATEGORY_STYLES[c.category];
       return `
         <div class="flex items-center justify-between gap-2 text-[11px]">
           <span class="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-medium truncate">
-            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${meta.colorHex}"></span>
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${style.colorHex}"></span>
             <span class="truncate">${escapeHtml(meta.label)}</span>
           </span>
           <span class="font-bold text-slate-900 dark:text-slate-100 shrink-0">${c.percent}%</span>
@@ -100,13 +102,14 @@ export function renderExpenseAnalyticsDashboardHtml(
       : visibleCategories
           .map((item) => {
             const meta = CATEGORY_META_MAP[item.category];
+            const style = EXPENSE_CATEGORY_STYLES[item.category];
             const amountStr = MoneyService.formatDisplay(item.totalNio, currency, rate);
             return `
               <div class="space-y-1.5">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2 min-w-0">
-                    <span class="w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${meta.badgeClass}">
-                      <i data-lucide="${meta.icon}" class="w-3.5 h-3.5"></i>
+                    <span class="w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${style.badgeClass}">
+                      <i data-lucide="${style.icon}" class="w-3.5 h-3.5"></i>
                     </span>
                     <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(meta.label)}</span>
                     ${item.count > 0 ? `<span class="text-[10px] text-slate-400 shrink-0">(${item.count})</span>` : ''}
@@ -117,7 +120,7 @@ export function renderExpenseAnalyticsDashboardHtml(
                   </div>
                 </div>
                 <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                  <div class="h-full rounded-full transition-all duration-300" style="width: ${Math.min(100, item.percent)}%; background-color: ${meta.colorHex}"></div>
+                  <div class="h-full rounded-full transition-all duration-300" style="width: ${Math.min(100, item.percent)}%; background-color: ${style.colorHex}"></div>
                 </div>
               </div>
             `;
@@ -292,10 +295,11 @@ export function renderIncomeAnalyticsDashboardHtml(
     .slice(0, 4)
     .map((c) => {
       const meta = INCOME_CATEGORY_META_MAP[c.category];
+      const style = INCOME_CATEGORY_STYLES[c.category];
       return `
         <div class="flex items-center justify-between gap-2 text-[11px]">
           <span class="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-medium truncate">
-            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${meta.colorHex}"></span>
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${style.colorHex}"></span>
             <span class="truncate">${escapeHtml(meta.label)}</span>
           </span>
           <span class="font-bold text-slate-900 dark:text-slate-100 shrink-0">${c.percent}%</span>
@@ -310,13 +314,14 @@ export function renderIncomeAnalyticsDashboardHtml(
       : visibleCategories
           .map((item) => {
             const meta = INCOME_CATEGORY_META_MAP[item.category];
+            const style = INCOME_CATEGORY_STYLES[item.category];
             const amountStr = MoneyService.formatDisplay(item.totalNio, currency, rate);
             return `
               <div class="space-y-1.5">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2 min-w-0">
-                    <span class="w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${meta.badgeClass}">
-                      <i data-lucide="${meta.icon}" class="w-3.5 h-3.5"></i>
+                    <span class="w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${style.badgeClass}">
+                      <i data-lucide="${style.icon}" class="w-3.5 h-3.5"></i>
                     </span>
                     <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(meta.label)}</span>
                     ${item.count > 0 ? `<span class="text-[10px] text-slate-400 shrink-0">(${item.count})</span>` : ''}
@@ -327,7 +332,7 @@ export function renderIncomeAnalyticsDashboardHtml(
                   </div>
                 </div>
                 <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                  <div class="h-full rounded-full transition-all duration-300" style="width: ${Math.min(100, item.percent)}%; background-color: ${meta.colorHex}"></div>
+                  <div class="h-full rounded-full transition-all duration-300" style="width: ${Math.min(100, item.percent)}%; background-color: ${style.colorHex}"></div>
                 </div>
               </div>
             `;

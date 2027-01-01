@@ -1,21 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { BackupService } from './backupService';
+import { BudgetSummaryService } from './budgetSummaryService';
 import { createDefaultBudgetState } from './dtos';
 import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
-import { FinanceService } from './financeService';
+import { ExpenseService } from './expenseService';
+import { GoalService } from './goalService';
+import { IncomeService } from './incomeService';
+import { PreferencesService } from './preferencesService';
+
+function unwrap<T>(result: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string }): T {
+  expect(result.ok).toBe(true);
+  if (!result.ok) {
+    throw new Error(result.error);
+  }
+  return result.value;
+}
 
 describe('BackupService', () => {
   it('round-trips a full v4 backup preserving exact decimal amounts, currency, and contributions', () => {
     const nowIso = '2026-12-27T18:00:00.000Z';
-    let state = FinanceService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
-    state =
-      FinanceService.addFixedIncome(
+    let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+    state = unwrap(
+      IncomeService.addFixedIncome(
         state,
         { name: 'Salario', amountDisplay: '25000', category: IncomeCategory.SALARIO },
         nowIso,
-      ) ?? state;
-    state =
-      FinanceService.addVariableIncome(
+      ),
+    );
+    state = unwrap(
+      IncomeService.addVariableIncome(
         state,
         {
           detail: 'Bono diciembre',
@@ -24,11 +37,11 @@ describe('BackupService', () => {
           occurredAtIso: nowIso,
         },
         nowIso,
-      ) ?? state;
-    state =
-      FinanceService.addExpense(state, { name: 'Renta', amountDisplay: '8000' }, nowIso) ?? state;
-    state =
-      FinanceService.addDailyExpense(
+      ),
+    );
+    state = unwrap(ExpenseService.addExpense(state, { name: 'Renta', amountDisplay: '8000' }, nowIso));
+    state = unwrap(
+      ExpenseService.addDailyExpense(
         state,
         {
           detail: 'Supermercado',
@@ -37,17 +50,19 @@ describe('BackupService', () => {
           occurredAtIso: nowIso,
         },
         nowIso,
-      ) ?? state;
-    state =
-      FinanceService.addGoal(
+      ),
+    );
+    state = unwrap(
+      GoalService.addGoal(
         state,
         { name: 'Laptop', targetDisplay: '30000', monthlyDisplay: '3000', savedDisplay: '0' },
         nowIso,
-      ) ?? state;
+      ),
+    );
     const goalId = state.goals[0]?.id ?? '';
-    state = FinanceService.addMonthSavingToGoal(state, goalId, nowIso)?.state ?? state;
-    state = FinanceService.setCurrency(state, CurrencyCode.USD, nowIso);
-    state = FinanceService.setTheme(state, ThemeMode.DARK, nowIso);
+    state = unwrap(GoalService.addMonthSavingToGoal(state, goalId, nowIso)).state;
+    state = PreferencesService.setCurrency(state, CurrencyCode.USD);
+    state = PreferencesService.setTheme(state, ThemeMode.DARK);
 
     const json = BackupService.serializeBackup(state, nowIso);
     const parsed = BackupService.parseAndValidateBackup(json);
@@ -147,6 +162,52 @@ describe('BackupService', () => {
     expect(BackupService.parseAndValidateBackup('{not valid json').ok).toBe(false);
     expect(BackupService.parseAndValidateBackup('{"foo":"bar"}').ok).toBe(false);
     expect(BackupService.parseAndValidateBackup('[1,2,3]').ok).toBe(false);
+  });
+
+  it('migrates legacy schemaVersion 2 backup cleanly to schemaVersion 4 via isolated legacyMigrations', () => {
+    const legacyV2 = JSON.stringify({
+      schemaVersion: 2,
+      displayCurrency: 'USD',
+      exchangeRateNioPerUsd: '36.6243',
+      incomeNio: '12000',
+      expenses: [
+        {
+          id: 'exp-v2-1',
+          name: 'Energía',
+          amountNio: '950.5',
+          createdAt: '2026-09-01T10:00:00.000Z',
+          updatedAt: '2026-09-01T10:00:00.000Z',
+        },
+      ],
+      goals: [],
+      updatedAt: '2026-09-01T10:00:00.000Z',
+    });
+
+    const result = BackupService.parseAndValidateBackup(legacyV2);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.state.schemaVersion).toBe(4);
+    expect(result.state.displayCurrency).toBe(CurrencyCode.USD);
+    expect(result.state.fixedIncomes).toHaveLength(1);
+    expect(result.state.fixedIncomes[0]?.amountNio).toBe('12000.0000');
+    expect(result.state.dailyExpenses).toEqual([]);
+    expect(result.state.expenses[0]?.amountNio).toBe('950.5000');
+  });
+
+  it('preserves local device theme when importing a backup without altering accounting data', () => {
+    const nowIso = '2026-12-27T18:00:00.000Z';
+    let imported = createDefaultBudgetState(nowIso);
+    imported = PreferencesService.setCurrency(imported, CurrencyCode.USD);
+    imported = PreferencesService.setTheme(imported, ThemeMode.DARK);
+    imported = unwrap(ExpenseService.addExpense(imported, { name: 'Renta', amountDisplay: '300' }, nowIso));
+
+    const merged = BackupService.applyLocalDeviceTheme(imported, ThemeMode.LIGHT);
+    expect(merged.theme).toBe(ThemeMode.LIGHT);
+    expect(merged.displayCurrency).toBe(CurrencyCode.USD);
+    expect(merged.exchangeRateNioPerUsd).toBe(imported.exchangeRateNioPerUsd);
+    expect(merged.expenses).toEqual(imported.expenses);
+    expect(merged.updatedAt).toBe(imported.updatedAt);
   });
 
   it('formats backup filename using local calendar YYYY-MM-DD', () => {

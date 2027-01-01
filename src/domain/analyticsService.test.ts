@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { AnalyticsService } from './analyticsService';
+import { BudgetSummaryService } from './budgetSummaryService';
 import { EXPENSE_CATEGORIES } from './categories';
 import { isoToLocalMonthKey, shiftMonthKey } from './dateUtils';
 import { createDefaultBudgetState } from './dtos';
 import { ExpenseCategory, IncomeCategory } from './enums';
-import { FinanceService } from './financeService';
+import { ExpenseService } from './expenseService';
 import { INCOME_CATEGORIES } from './incomeCategories';
+import { IncomeService } from './incomeService';
+
+function unwrap<T>(result: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string }): T {
+  expect(result.ok).toBe(true);
+  if (!result.ok) {
+    throw new Error(result.error);
+  }
+  return result.value;
+}
 
 describe('dateUtils', () => {
   it('shifts months across year boundaries without day-31 overflow', () => {
@@ -18,10 +28,10 @@ describe('dateUtils', () => {
 describe('AnalyticsService - Expenses', () => {
   it('computes 10-category breakdown with exact Decimal totals and percentages', () => {
     const nowIso = '2026-11-28T12:00:00.000Z';
-    let state = FinanceService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+    let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
 
-    state =
-      FinanceService.addDailyExpense(
+    state = unwrap(
+      ExpenseService.addDailyExpense(
         state,
         {
           detail: 'Supermercado',
@@ -30,9 +40,10 @@ describe('AnalyticsService - Expenses', () => {
           occurredAtIso: new Date(2026, 10, 5, 10, 0, 0).toISOString(),
         },
         nowIso,
-      ) ?? state;
-    state =
-      FinanceService.addDailyExpense(
+      ),
+    );
+    state = unwrap(
+      ExpenseService.addDailyExpense(
         state,
         {
           detail: 'Gasolina',
@@ -41,9 +52,10 @@ describe('AnalyticsService - Expenses', () => {
           occurredAtIso: new Date(2026, 10, 8, 16, 0, 0).toISOString(),
         },
         nowIso,
-      ) ?? state;
-    state =
-      FinanceService.addDailyExpense(
+      ),
+    );
+    state = unwrap(
+      ExpenseService.addDailyExpense(
         state,
         {
           detail: 'Tarjeta',
@@ -52,7 +64,8 @@ describe('AnalyticsService - Expenses', () => {
           occurredAtIso: new Date(2026, 10, 12, 11, 0, 0).toISOString(),
         },
         nowIso,
-      ) ?? state;
+      ),
+    );
 
     const breakdown = AnalyticsService.calculateCategoryBreakdown(state.dailyExpenses, '2026-11');
     expect(breakdown).toHaveLength(EXPENSE_CATEGORIES.length);
@@ -66,11 +79,11 @@ describe('AnalyticsService - Expenses', () => {
   it('produces 6 consecutive monthly comparison points and month-over-month delta percentage', () => {
     const refNow = new Date(2026, 10, 20, 12, 0, 0);
     const nowIso = refNow.toISOString();
-    let state = FinanceService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
-    state = FinanceService.addExpense(state, { name: 'Renta', amountDisplay: '5000' }, nowIso) ?? state;
+    let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+    state = unwrap(ExpenseService.addExpense(state, { name: 'Renta', amountDisplay: '5000' }, nowIso));
 
-    state =
-      FinanceService.addDailyExpense(
+    state = unwrap(
+      ExpenseService.addDailyExpense(
         state,
         {
           detail: 'Almuerzos Oct',
@@ -79,10 +92,10 @@ describe('AnalyticsService - Expenses', () => {
           occurredAtIso: new Date(2026, 9, 15, 12, 0, 0).toISOString(),
         },
         nowIso,
-      ) ?? state;
-
-    state =
-      FinanceService.addDailyExpense(
+      ),
+    );
+    state = unwrap(
+      ExpenseService.addDailyExpense(
         state,
         {
           detail: 'Almuerzos Nov',
@@ -91,7 +104,8 @@ describe('AnalyticsService - Expenses', () => {
           occurredAtIso: new Date(2026, 10, 10, 12, 0, 0).toISOString(),
         },
         nowIso,
-      ) ?? state;
+      ),
+    );
 
     const dashboard = AnalyticsService.calculateMonthDashboard(state, '2026-11', refNow);
     expect(dashboard.monthlySeries).toHaveLength(6);
@@ -114,18 +128,17 @@ describe('AnalyticsService - Incomes', () => {
   it('aggregates fixed and variable incomes by category and builds 6-month series with delta %', () => {
     const refNow = new Date(2026, 10, 20, 12, 0, 0);
     const nowIso = refNow.toISOString();
-    let state = FinanceService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+    let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
 
-    state =
-      FinanceService.addFixedIncome(
+    state = unwrap(
+      IncomeService.addFixedIncome(
         state,
         { name: 'Salario', amountDisplay: '20000', category: IncomeCategory.SALARIO },
         nowIso,
-      ) ?? state;
-
-    // Oct variable: 2000
-    state =
-      FinanceService.addVariableIncome(
+      ),
+    );
+    state = unwrap(
+      IncomeService.addVariableIncome(
         state,
         {
           detail: 'Proyecto web',
@@ -134,11 +147,10 @@ describe('AnalyticsService - Incomes', () => {
           occurredAtIso: new Date(2026, 9, 10, 12, 0, 0).toISOString(),
         },
         nowIso,
-      ) ?? state;
-
-    // Nov variable: 3000 + 2000 = 5000 (+150% vs Oct)
-    state =
-      FinanceService.addVariableIncome(
+      ),
+    );
+    state = unwrap(
+      IncomeService.addVariableIncome(
         state,
         {
           detail: 'Regalo',
@@ -147,9 +159,10 @@ describe('AnalyticsService - Incomes', () => {
           occurredAtIso: new Date(2026, 10, 5, 12, 0, 0).toISOString(),
         },
         nowIso,
-      ) ?? state;
-    state =
-      FinanceService.addVariableIncome(
+      ),
+    );
+    state = unwrap(
+      IncomeService.addVariableIncome(
         state,
         {
           detail: 'Abono préstamo',
@@ -158,7 +171,8 @@ describe('AnalyticsService - Incomes', () => {
           occurredAtIso: new Date(2026, 10, 15, 12, 0, 0).toISOString(),
         },
         nowIso,
-      ) ?? state;
+      ),
+    );
 
     const dashboard = AnalyticsService.calculateIncomeDashboard(state, '2026-11', refNow);
     expect(dashboard.categories).toHaveLength(INCOME_CATEGORIES.length);
@@ -167,13 +181,20 @@ describe('AnalyticsService - Incomes', () => {
     expect(dashboard.combinedTotalNio).toBe('25000.0000');
     expect(dashboard.vsPreviousMonthPct).toBe(150);
     expect(dashboard.topCategory?.category).toBe(IncomeCategory.SALARIO);
-    expect(dashboard.topCategory?.percent).toBe(80); // 20000 / 25000 = 80%
+    expect(dashboard.topCategory?.percent).toBe(80);
     expect(dashboard.monthlySeries).toHaveLength(6);
+
+    // Recent activity must stay free of UI presentation fields
+    const recent = AnalyticsService.getRecentMonthlyActivity(state, '2026-11', 2);
+    expect(recent).toHaveLength(2);
+    expect('badgeClass' in recent[0]!).toBe(false);
+    expect('categoryIcon' in recent[0]!).toBe(false);
+    expect(recent[0]?.category).toBe(IncomeCategory.ABONOS);
   });
 
   it('keeps 6-month chart anchored to current month when inspecting a recent past month', () => {
-    const decNow = new Date(2026, 11, 27, 12, 0, 0); // Dec 27, 2026
-    const state = FinanceService.resetBudget(createDefaultBudgetState(decNow.toISOString()), decNow.toISOString());
+    const decNow = new Date(2026, 11, 27, 12, 0, 0);
+    const state = BudgetSummaryService.resetBudget(createDefaultBudgetState(decNow.toISOString()), decNow.toISOString());
 
     const expDashboard = AnalyticsService.calculateMonthDashboard(state, '2026-11', decNow);
     expect(expDashboard.monthlySeries.map((p) => p.monthKey)).toEqual([
@@ -199,41 +220,38 @@ describe('AnalyticsService - Incomes', () => {
 
 describe('AnalyticsService - P0 Historical Integrity & MTD Accuracy', () => {
   it('excludes newly created fixed items from prior months and preserves frozen monthly snapshots', () => {
-    const novNow = new Date(2026, 10, 15, 12, 0, 0); // Nov 15, 2026
+    const novNow = new Date(2026, 10, 15, 12, 0, 0);
     const novIso = novNow.toISOString();
     let state = createDefaultBudgetState(novIso);
 
-    state =
-      FinanceService.addFixedIncome(
+    state = unwrap(
+      IncomeService.addFixedIncome(
         state,
         { name: 'Salario', amountDisplay: '20000', category: IncomeCategory.SALARIO },
         novIso,
-      ) ?? state;
-    state = FinanceService.addExpense(state, { name: 'Renta', amountDisplay: '8000' }, novIso) ?? state;
+      ),
+    );
+    state = unwrap(ExpenseService.addExpense(state, { name: 'Renta', amountDisplay: '8000' }, novIso));
 
-    // Oct 2026 (before createdAt) must NOT show Nov's fixed income or expense
     const octExpDashboard = AnalyticsService.calculateMonthDashboard(state, '2026-10', novNow);
     expect(octExpDashboard.fixedTotalNio).toBe('0.0000');
     const octIncDashboard = AnalyticsService.calculateIncomeDashboard(state, '2026-10', novNow);
     expect(octIncDashboard.fixedTotalNio).toBe('0.0000');
 
-    // In Dec 2026, raise salary and delete rent
-    const decNow = new Date(2026, 11, 5, 12, 0, 0); // Dec 5, 2026
+    const decNow = new Date(2026, 11, 5, 12, 0, 0);
     const decIso = decNow.toISOString();
     const salaryId = state.fixedIncomes[0]!.id;
     const rentId = state.expenses[0]!.id;
 
-    state = FinanceService.updateFixedIncomeAmount(state, salaryId, '35000', decIso);
-    state = FinanceService.deleteExpense(state, rentId, decIso);
+    state = unwrap(IncomeService.updateFixedIncomeAmount(state, salaryId, '35000', decIso));
+    state = ExpenseService.deleteExpense(state, rentId, decIso);
 
-    // Nov 2026 MUST stay frozen at 20,000 income and 8,000 rent
     const novExpAfter = AnalyticsService.calculateMonthDashboard(state, '2026-11', decNow);
     expect(novExpAfter.fixedTotalNio).toBe('8000.0000');
     const novIncAfter = AnalyticsService.calculateIncomeDashboard(state, '2026-11', decNow);
     expect(novIncAfter.fixedTotalNio).toBe('20000.0000');
     expect(novIncAfter.topCategory?.category).toBe(IncomeCategory.SALARIO);
 
-    // Dec 2026 reflects the updated amounts
     const decExpAfter = AnalyticsService.calculateMonthDashboard(state, '2026-12', decNow);
     expect(decExpAfter.fixedTotalNio).toBe('0.0000');
     const decIncAfter = AnalyticsService.calculateIncomeDashboard(state, '2026-12', decNow);
@@ -241,13 +259,12 @@ describe('AnalyticsService - P0 Historical Integrity & MTD Accuracy', () => {
   });
 
   it('uses fair Month-to-Date comparison for current month and returns null dailyAverageNio for future months', () => {
-    const nov10 = new Date(2026, 10, 10, 12, 0, 0); // Nov 10, 2026
+    const nov10 = new Date(2026, 10, 10, 12, 0, 0);
     const nowIso = nov10.toISOString();
     let state = createDefaultBudgetState(nowIso);
 
-    // Oct 5: 1000 (inside Nov 1..10 MTD window)
-    state =
-      FinanceService.addDailyExpense(
+    state = unwrap(
+      ExpenseService.addDailyExpense(
         state,
         {
           detail: 'Super Oct temprano',
@@ -256,10 +273,10 @@ describe('AnalyticsService - P0 Historical Integrity & MTD Accuracy', () => {
           occurredAtIso: new Date(2026, 9, 5, 10, 0, 0).toISOString(),
         },
         nowIso,
-      ) ?? state;
-    // Oct 28: 5000 (outside Nov 1..10 MTD window)
-    state =
-      FinanceService.addDailyExpense(
+      ),
+    );
+    state = unwrap(
+      ExpenseService.addDailyExpense(
         state,
         {
           detail: 'Viaje Oct tardío',
@@ -268,10 +285,10 @@ describe('AnalyticsService - P0 Historical Integrity & MTD Accuracy', () => {
           occurredAtIso: new Date(2026, 9, 28, 10, 0, 0).toISOString(),
         },
         nowIso,
-      ) ?? state;
-    // Nov 8: 1200 (+20% vs Oct 1..10 MTD of 1000)
-    state =
-      FinanceService.addDailyExpense(
+      ),
+    );
+    state = unwrap(
+      ExpenseService.addDailyExpense(
         state,
         {
           detail: 'Super Nov',
@@ -280,7 +297,8 @@ describe('AnalyticsService - P0 Historical Integrity & MTD Accuracy', () => {
           occurredAtIso: new Date(2026, 10, 8, 10, 0, 0).toISOString(),
         },
         nowIso,
-      ) ?? state;
+      ),
+    );
 
     const currentDashboard = AnalyticsService.calculateMonthDashboard(state, '2026-11', nov10);
     expect(currentDashboard.comparisonCutoffDay).toBe(10);
@@ -288,7 +306,6 @@ describe('AnalyticsService - P0 Historical Integrity & MTD Accuracy', () => {
     expect(currentDashboard.vsPreviousMonthPct).toBe(20);
     expect(currentDashboard.dailyAverageNio).toBe('120.0000');
 
-    // Future month must return null dailyAverageNio instead of dividing by 1
     const futureDashboard = AnalyticsService.calculateMonthDashboard(state, '2026-12', nov10);
     expect(futureDashboard.dailyAverageNio).toBeNull();
     expect(futureDashboard.comparisonCutoffDay).toBeNull();
@@ -312,7 +329,7 @@ describe('AnalyticsService - P0 Historical Integrity & MTD Accuracy', () => {
     };
 
     expect(AnalyticsService.calculateMonthDailyTotalNio(state.dailyExpenses, '2026-11')).toBe('0.0000');
-    const summary = FinanceService.calculateSummary(state, new Date(2026, 10, 10, 12, 0, 0));
+    const summary = BudgetSummaryService.calculateSummary(state, new Date(2026, 10, 10, 12, 0, 0));
     expect(summary.totalDailyExpensesNio).toBe('0.0000');
   });
 });

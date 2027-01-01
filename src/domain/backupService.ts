@@ -1,6 +1,8 @@
-import { sanitizeAnyBudgetState } from '../storage/stateSanitizer';
+import { migrateV2OrV3ToV4 } from '../storage/legacyMigrations';
+import { sanitizeV4State } from '../storage/stateSanitizer';
+import { pad2 } from './dateUtils';
 import type { BudgetState } from './dtos';
-import { CurrencyCode } from './enums';
+import { CurrencyCode, type ThemeMode } from './enums';
 
 export interface FinanzaMetaBackupEnvelope {
   readonly app: 'FinanzaMeta';
@@ -36,10 +38,6 @@ export type BackupParseResult =
       readonly error: string;
     };
 
-function pad2(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
 export const BackupService = {
   createBackupEnvelope(
     state: BudgetState,
@@ -73,6 +71,13 @@ export const BackupService = {
       dailyExpenses: state.dailyExpenses.length,
       goals: state.goals.length,
       totalContributions,
+    };
+  },
+
+  applyLocalDeviceTheme(imported: BudgetState, localTheme: ThemeMode): BudgetState {
+    return {
+      ...imported,
+      theme: localTheme,
     };
   },
 
@@ -115,7 +120,7 @@ export const BackupService = {
       };
     }
 
-    const sanitized = sanitizeAnyBudgetState(candidateState);
+    const sanitized = sanitizeV4State(candidateState) ?? migrateV2OrV3ToV4(candidateState);
     if (!sanitized) {
       return {
         ok: false,

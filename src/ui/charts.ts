@@ -1,5 +1,4 @@
 import Decimal from 'decimal.js';
-import { CATEGORY_META_MAP } from '../domain/categories';
 import type {
   CategoryBreakdownItem,
   IncomeCategoryBreakdownItem,
@@ -7,8 +6,8 @@ import type {
   MonthlyIncomeComparisonPoint,
 } from '../domain/dtos';
 import { CurrencyCode } from '../domain/enums';
-import { INCOME_CATEGORY_META_MAP } from '../domain/incomeCategories';
 import { MoneyService } from '../domain/money';
+import { EXPENSE_CATEGORY_STYLES, INCOME_CATEGORY_STYLES } from './categoryStyles';
 import { escapeHtml } from './dom';
 
 function formatCompactChartValue(baseNio: Decimal, currency: CurrencyCode, rate: Decimal): string {
@@ -288,7 +287,7 @@ export function buildCategoryDonutSvg(
 ): string {
   const segments = categories.map((item) => ({
     value: MoneyService.parseDecimal(item.totalNio),
-    colorHex: CATEGORY_META_MAP[item.category].colorHex,
+    colorHex: EXPENSE_CATEGORY_STYLES[item.category].colorHex,
   }));
   return renderDonutChartSvg(segments, totalNio, currency, rate, 'Distribución de gastos por categoría');
 }
@@ -301,7 +300,7 @@ export function buildIncomeDonutSvg(
 ): string {
   const segments = categories.map((item) => ({
     value: MoneyService.parseDecimal(item.totalNio),
-    colorHex: INCOME_CATEGORY_META_MAP[item.category].colorHex,
+    colorHex: INCOME_CATEGORY_STYLES[item.category].colorHex,
   }));
   return renderDonutChartSvg(segments, totalNio, currency, rate, 'Distribución de ingresos por categoría');
 }

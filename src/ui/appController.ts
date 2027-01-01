@@ -1,11 +1,21 @@
 import { AnalyticsService } from '../domain/analyticsService';
+import { BudgetSummaryService } from '../domain/budgetSummaryService';
 import { shiftMonthKey, toLocalMonthKey } from '../domain/dateUtils';
-import type { BudgetState, BudgetSummary } from '../domain/dtos';
+import {
+  extractDevicePreferences,
+  extractLedgerData,
+  type BudgetState,
+  type BudgetSummary,
+  type LedgerData,
+} from '../domain/dtos';
 import { CurrencyCode, ExpenseSubTab, ModalId, TabId, ThemeMode } from '../domain/enums';
-import { FinanceService } from '../domain/financeService';
+import { captureMonthFixedSnapshot } from '../domain/fixedSnapshot';
 import { MoneyService } from '../domain/money';
+import { PreferencesService } from '../domain/preferencesService';
 import { syncAndroidStatusBarTheme } from '../native/androidBridge';
-import type { BudgetRepository, StorageSaveResult } from '../storage/budgetRepository';
+import type { LedgerRepository } from '../storage/ledgerRepository';
+import type { PreferencesRepository } from '../storage/preferencesRepository';
+import type { StorageSaveResult } from '../storage/storageTypes';
 import { byId, setActiveAttr } from './dom';
 import { renderIcons } from './icons';
 import { ModalManager } from './modalManager';
@@ -27,7 +37,7 @@ export class AppController {
   private lastKnownCurrentMonthKey: string = toLocalMonthKey(new Date());
   private dirtyViews = new Set<TabId>(TAB_ORDER);
   private debouncedSaveTimer: number | undefined;
-  private pendingDebouncedState: BudgetState | null = null;
+  private pendingDebouncedLedger: LedgerData | null = null;
 
   private readonly toast = new ToastManager();
   private readonly modals = new ModalManager();
@@ -43,7 +53,8 @@ export class AppController {
 
   constructor(
     initialState: BudgetState,
-    private readonly repository: BudgetRepository,
+    private readonly ledgerRepository: LedgerRepository,
+    private readonly preferencesRepository: PreferencesRepository,
   ) {
     this.state = initialState;
 
@@ -78,8 +89,9 @@ export class AppController {
         this.markViewsDirty([TabId.INGRESOS, TabId.GASTOS, TabId.ANALISIS]);
         this.renderActiveView();
       },
-      commitState: (nextState: BudgetState) => this.persistAndSetState(nextState),
-      commitInlineState: (nextState: BudgetState) => this.scheduleDebouncedSave(nextState),
+      commitState: (nextState: BudgetState) => this.persistLedger(nextState),
+      commitInlineState: (nextState: BudgetState) => this.scheduleDebouncedLedgerSave(nextState),
+      commitImportedState: (nextState: BudgetState) => this.persistImportedState(nextState),
       flushPendingSave: () => this.flushPendingSave(),
       switchTab: (tab: TabId) => {
         this.navigation.switchTab(tab);
@@ -100,9 +112,9 @@ export class AppController {
   }
 
   init(): void {
-    const snapshotted = FinanceService.captureMonthFixedSnapshot(this.state);
+    const snapshotted = captureMonthFixedSnapshot(this.state);
     if (snapshotted !== this.state) {
-      this.persistAndSetState(snapshotted);
+      this.persistLedger(snapshotted);
     }
 
     this.modals.registerBeforeOpen(ModalId.EXCHANGE_RATE, () => {
@@ -131,7 +143,7 @@ export class AppController {
 
   private renderActiveView(precomputed?: BudgetSummary): void {
     const activeTab = this.navigation.getActiveTab();
-    const summary = precomputed ?? FinanceService.calculateSummary(this.state);
+    const summary = precomputed ?? BudgetSummaryService.calculateSummary(this.state);
     this.views[activeTab].render(this.ctx, summary);
     this.dirtyViews.delete(activeTab);
     renderIcons();
@@ -160,19 +172,36 @@ export class AppController {
     });
   }
 
-  private persistAndSetState(nextState: BudgetState): void {
+  private clearPendingDebouncedLedger(): void {
     if (this.debouncedSaveTimer !== undefined) {
       window.clearTimeout(this.debouncedSaveTimer);
       this.debouncedSaveTimer = undefined;
     }
-    this.pendingDebouncedState = null;
-    this.state = nextState;
-    this.reportSaveOutcome(this.repository.save(nextState));
+    this.pendingDebouncedLedger = null;
   }
 
-  private scheduleDebouncedSave(nextState: BudgetState): void {
+  private persistLedger(nextState: BudgetState): void {
+    this.clearPendingDebouncedLedger();
     this.state = nextState;
-    this.pendingDebouncedState = nextState;
+    this.reportSaveOutcome(this.ledgerRepository.save(extractLedgerData(nextState)));
+  }
+
+  private persistPreferences(nextState: BudgetState): void {
+    // Keep any in-flight debounced ledger edit intact while saving device preferences
+    this.state = nextState;
+    this.reportSaveOutcome(this.preferencesRepository.save(extractDevicePreferences(nextState)));
+  }
+
+  private persistImportedState(nextState: BudgetState): void {
+    this.clearPendingDebouncedLedger();
+    this.state = nextState;
+    this.reportSaveOutcome(this.ledgerRepository.save(extractLedgerData(nextState)));
+    this.reportSaveOutcome(this.preferencesRepository.save(extractDevicePreferences(nextState)));
+  }
+
+  private scheduleDebouncedLedgerSave(nextState: BudgetState): void {
+    this.state = nextState;
+    this.pendingDebouncedLedger = extractLedgerData(nextState);
     if (this.debouncedSaveTimer !== undefined) {
       window.clearTimeout(this.debouncedSaveTimer);
     }
@@ -186,10 +215,10 @@ export class AppController {
       window.clearTimeout(this.debouncedSaveTimer);
       this.debouncedSaveTimer = undefined;
     }
-    if (this.pendingDebouncedState) {
-      const toSave = this.pendingDebouncedState;
-      this.pendingDebouncedState = null;
-      this.reportSaveOutcome(this.repository.save(toSave));
+    if (this.pendingDebouncedLedger) {
+      const toSave = this.pendingDebouncedLedger;
+      this.pendingDebouncedLedger = null;
+      this.reportSaveOutcome(this.ledgerRepository.save(toSave));
     }
   }
 
@@ -301,7 +330,7 @@ export class AppController {
       case 'set-currency': {
         const currency = el.dataset.currency;
         if (currency === CurrencyCode.NIO || currency === CurrencyCode.USD) {
-          this.persistAndSetState(FinanceService.setCurrency(this.state, currency));
+          this.persistPreferences(PreferencesService.setCurrency(this.state, currency));
           this.markViewsDirty();
           this.refreshShell();
           this.renderActiveView();
@@ -314,7 +343,7 @@ export class AppController {
       case 'set-theme': {
         const theme = el.dataset.theme;
         if ((theme === ThemeMode.LIGHT || theme === ThemeMode.DARK) && this.state.theme !== theme) {
-          this.persistAndSetState(FinanceService.setTheme(this.state, theme));
+          this.persistPreferences(PreferencesService.setTheme(this.state, theme));
           this.syncThemeUI();
           this.toast.show(theme === ThemeMode.DARK ? 'Modo oscuro activado' : 'Modo claro activado');
         }
@@ -348,9 +377,9 @@ export class AppController {
           this.selectedMonthKey = latestKey;
         }
         this.lastKnownCurrentMonthKey = latestKey;
-        const snapshotted = FinanceService.captureMonthFixedSnapshot(this.state, now);
+        const snapshotted = captureMonthFixedSnapshot(this.state, now);
         if (snapshotted !== this.state) {
-          this.persistAndSetState(snapshotted);
+          this.persistLedger(snapshotted);
         }
         this.markViewsDirty();
         this.navigation.updateHeaderTitle();
@@ -451,13 +480,13 @@ export class AppController {
     byId<HTMLFormElement>('exchange-rate-form').addEventListener('submit', (event) => {
       event.preventDefault();
       const rateInput = byId<HTMLInputElement>('exchange-rate-input');
-      const result = FinanceService.setExchangeRate(this.state, rateInput.value);
+      const result = PreferencesService.setExchangeRate(this.state, rateInput.value);
       if (!result.ok) {
         this.toast.show(result.error, true);
         return;
       }
 
-      this.persistAndSetState(result.state);
+      this.persistPreferences(result.value);
       this.modals.close(ModalId.EXCHANGE_RATE);
       this.markViewsDirty();
       this.refreshShell();

@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import type { NioDecimalString } from './dtos';
 import { CurrencyCode } from './enums';
 
 Decimal.set({
@@ -70,14 +71,34 @@ export const MoneyService = {
     return value.isNegative() ? ZERO : value;
   },
 
-  toBaseNio(displayAmount: Decimal, currency: CurrencyCode, rateNioPerUsd: Decimal): string {
+  toNonNegativeDecimal(raw: string | number | null | undefined): Decimal {
+    return this.clampNonNegative(this.parseDecimal(raw));
+  },
+
+  toBaseNioString(value: Decimal): NioDecimalString {
+    return value.toFixed(BASE_DECIMALS);
+  },
+
+  toNonNegativeNioString(raw: string | number | null | undefined): NioDecimalString {
+    return this.toNonNegativeDecimal(raw).toFixed(BASE_DECIMALS);
+  },
+
+  sumNonNegative<T>(items: readonly T[], selector: (item: T) => string): Decimal {
+    let total = ZERO;
+    for (const item of items) {
+      total = total.plus(this.toNonNegativeDecimal(selector(item)));
+    }
+    return total;
+  },
+
+  toBaseNio(displayAmount: Decimal, currency: CurrencyCode, rateNioPerUsd: Decimal): NioDecimalString {
     const safeAmount = this.clampNonNegative(displayAmount);
     if (currency === CurrencyCode.NIO) {
-      return safeAmount.toFixed(BASE_DECIMALS);
+      return this.toBaseNioString(safeAmount);
     }
 
     const safeRate = rateNioPerUsd.greaterThan(0) ? rateNioPerUsd : new Decimal(1);
-    return safeAmount.times(safeRate).toFixed(BASE_DECIMALS);
+    return this.toBaseNioString(safeAmount.times(safeRate));
   },
 
   fromBaseNio(baseNio: string | Decimal, currency: CurrencyCode, rateNioPerUsd: Decimal): Decimal {

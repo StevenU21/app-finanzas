@@ -9,6 +9,7 @@ export interface AppViewContext {
   resetSelectedMonthToToday(): void;
   commitState(nextState: BudgetState): void;
   commitInlineState(nextState: BudgetState): void;
+  commitImportedState(nextState: BudgetState): void;
   flushPendingSave(): void;
   switchTab(tab: TabId): void;
   openExpensesSubTab(subtab: ExpenseSubTab): void;

@@ -2,8 +2,9 @@ import { AnalyticsService } from '../../domain/analyticsService';
 import { formatMonthLabel, formatShortDateTime, toLocalMonthKey } from '../../domain/dateUtils';
 import type { BudgetSummary } from '../../domain/dtos';
 import { TabId } from '../../domain/enums';
-import { FinanceService } from '../../domain/financeService';
+import { GoalService } from '../../domain/goalService';
 import { MoneyService } from '../../domain/money';
+import { EXPENSE_CATEGORY_STYLES, INCOME_CATEGORY_STYLES } from '../categoryStyles';
 import { byId, escapeHtml } from '../dom';
 import type { AppView, AppViewContext } from '../types';
 
@@ -161,25 +162,31 @@ export class HomeView implements AppView {
         state,
         currentMonthKey,
         5,
-      ).map((item) => ({
-        kind: item.kind,
-        title: item.title,
-        categoryLabel: item.categoryLabel,
-        categoryIcon: item.categoryIcon,
-        badgeClass: item.badgeClass,
-        formattedAmount: MoneyService.formatDisplay(item.amountNio, state.displayCurrency, rate),
-        formattedDate: formatShortDateTime(item.occurredAt),
-      }));
+      ).map((item) => {
+        const style =
+          item.kind === 'income'
+            ? INCOME_CATEGORY_STYLES[item.category]
+            : EXPENSE_CATEGORY_STYLES[item.category];
+        return {
+          kind: item.kind,
+          title: item.title,
+          categoryLabel: item.categoryLabel,
+          categoryIcon: style.icon,
+          badgeClass: style.badgeClass,
+          formattedAmount: MoneyService.formatDisplay(item.amountNio, state.displayCurrency, rate),
+          formattedDate: formatShortDateTime(item.occurredAt),
+        };
+      });
       recentActivityEl.innerHTML = renderHomeRecentActivityHtml(
         activityRows,
         formatMonthLabel(currentMonthKey, false),
       );
     }
 
-    const nextGoal = FinanceService.getNextClosestGoal(state, now);
+    const nextGoal = GoalService.getNextClosestGoal(state, now);
     const nextGoalVm: HomeNextGoalVm | null = nextGoal
       ? (() => {
-          const calc = FinanceService.calculateGoalTime(nextGoal.targetNio, nextGoal.monthlyNio, nextGoal.savedNio, now);
+          const calc = GoalService.calculateGoalTime(nextGoal.targetNio, nextGoal.monthlyNio, nextGoal.savedNio, now);
           const savedDec = MoneyService.parseDecimal(nextGoal.savedNio);
           const targetDec = MoneyService.parseDecimal(nextGoal.targetNio);
           const progressPct = targetDec.greaterThan(0)

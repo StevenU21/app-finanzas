@@ -1,8 +1,8 @@
 import { BackupService, type BackupPreview, type StateSummaryCounts } from '../../domain/backupService';
+import { BudgetSummaryService } from '../../domain/budgetSummaryService';
 import { formatShortDateTime } from '../../domain/dateUtils';
 import type { BudgetState } from '../../domain/dtos';
 import { ModalId, TabId } from '../../domain/enums';
-import { FinanceService } from '../../domain/financeService';
 import { copyTextToClipboard, exportBackupFile } from '../../native/backupBridge';
 import { byId, escapeHtml } from '../dom';
 import { renderIcons } from '../icons';
@@ -132,7 +132,7 @@ export class SettingsView implements AppView {
         return true;
       case 'confirm-reset':
         ctx.resetAllFiltersAndMonth();
-        ctx.commitState(FinanceService.resetBudget(ctx.getState()));
+        ctx.commitState(BudgetSummaryService.resetBudget(ctx.getState()));
         ctx.closeModal(ModalId.RESET);
         ctx.markViewsDirty();
         ctx.refreshShell();
@@ -199,9 +199,9 @@ export class SettingsView implements AppView {
     if (!this.pendingImportState) {
       return;
     }
-    const imported = this.pendingImportState;
+    const imported = BackupService.applyLocalDeviceTheme(this.pendingImportState, ctx.getState().theme);
     ctx.resetAllFiltersAndMonth();
-    ctx.commitState(imported);
+    ctx.commitImportedState(imported);
     this.clearPendingImport();
     ctx.markViewsDirty();
     ctx.refreshShell();

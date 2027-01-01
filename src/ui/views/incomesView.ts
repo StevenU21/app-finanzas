@@ -1,4 +1,5 @@
 import { AnalyticsService } from '../../domain/analyticsService';
+import { BudgetSummaryService } from '../../domain/budgetSummaryService';
 import {
   formatMonthLabel,
   formatShortDateTime,
@@ -9,13 +10,14 @@ import {
 } from '../../domain/dateUtils';
 import type { BudgetSummary } from '../../domain/dtos';
 import { IncomeCategory, IncomeSubTab, ModalId, TabId } from '../../domain/enums';
-import { FinanceService } from '../../domain/financeService';
 import {
   INCOME_CATEGORIES,
   INCOME_CATEGORY_META_MAP,
   isIncomeCategory,
 } from '../../domain/incomeCategories';
+import { IncomeService } from '../../domain/incomeService';
 import { MoneyService } from '../../domain/money';
+import { INCOME_CATEGORY_STYLES } from '../categoryStyles';
 import { byId, escapeHtml, setActiveAttr, updateReturnToCurrentMonthButton } from '../dom';
 import { renderIcons } from '../icons';
 import type { AppView, AppViewContext } from '../types';
@@ -174,6 +176,7 @@ export function renderIncomeCategoryPickerGridHtml(
 ): string {
   return INCOME_CATEGORIES.map((cat) => {
     const isSelected = cat.code === selectedCategory;
+    const style = INCOME_CATEGORY_STYLES[cat.code];
     return `
       <button type="button" data-action="${actionName}" data-category="${cat.code}"
         class="px-2.5 py-2 rounded-xl border text-left flex items-center gap-2 transition-colors cursor-pointer ${
@@ -181,8 +184,8 @@ export function renderIncomeCategoryPickerGridHtml(
             ? 'border-emerald-500 bg-emerald-50/80 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
             : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-700'
         }">
-        <span class="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${cat.badgeClass}">
-          <i data-lucide="${cat.icon}" class="w-3.5 h-3.5"></i>
+        <span class="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${style.badgeClass}">
+          <i data-lucide="${style.icon}" class="w-3.5 h-3.5"></i>
         </span>
         <span class="text-xs font-semibold truncate">${escapeHtml(cat.label)}</span>
       </button>
@@ -217,15 +220,15 @@ export class IncomesView implements AppView {
       const occurredAtInput = byId<HTMLInputElement>('variable-income-occurred-at');
 
       const occurredAtIso = fromDateTimeLocalInputValue(occurredAtInput.value);
-      const nextState = FinanceService.addVariableIncome(ctx.getState(), {
+      const result = IncomeService.addVariableIncome(ctx.getState(), {
         detail: detailInput.value,
         amountDisplay: amountInput.value,
         category: this.selectedVarFormCategory,
         occurredAtIso,
       });
 
-      if (!nextState) {
-        ctx.showToast('Ingresa un detalle y monto válido', true);
+      if (!result.ok) {
+        ctx.showToast(result.error, true);
         return;
       }
 
@@ -234,7 +237,7 @@ export class IncomesView implements AppView {
       varIncomeForm.reset();
 
       ctx.closeModal(ModalId.ADD_VARIABLE_INCOME);
-      ctx.commitState(nextState);
+      ctx.commitState(result.value);
       this.setSubTab(IncomeSubTab.VARIABLE);
       ctx.markViewsDirty();
       ctx.refreshShell();
@@ -249,14 +252,14 @@ export class IncomesView implements AppView {
       const nameInput = byId<HTMLInputElement>('fixed-income-name');
       const amountInput = byId<HTMLInputElement>('fixed-income-amount');
 
-      const nextState = FinanceService.addFixedIncome(ctx.getState(), {
+      const result = IncomeService.addFixedIncome(ctx.getState(), {
         name: nameInput.value,
         amountDisplay: amountInput.value,
         category: this.selectedFixedFormCategory,
       });
 
-      if (!nextState) {
-        ctx.showToast('Ingresa un nombre y monto válido', true);
+      if (!result.ok) {
+        ctx.showToast(result.error, true);
         return;
       }
 
@@ -264,7 +267,7 @@ export class IncomesView implements AppView {
       fixedIncomeForm.reset();
 
       ctx.closeModal(ModalId.ADD_FIXED_INCOME);
-      ctx.commitState(nextState);
+      ctx.commitState(result.value);
       this.setSubTab(IncomeSubTab.FIXED);
       ctx.markViewsDirty();
       ctx.refreshShell();
@@ -328,7 +331,7 @@ export class IncomesView implements AppView {
       case 'delete-variable-income': {
         const id = el.dataset.id;
         if (id) {
-          ctx.commitState(FinanceService.deleteVariableIncome(ctx.getState(), id));
+          ctx.commitState(IncomeService.deleteVariableIncome(ctx.getState(), id));
           ctx.markViewsDirty();
           ctx.refreshShell();
           ctx.renderActiveView();
@@ -339,7 +342,7 @@ export class IncomesView implements AppView {
       case 'delete-fixed-income': {
         const id = el.dataset.id;
         if (id) {
-          ctx.commitState(FinanceService.deleteFixedIncome(ctx.getState(), id));
+          ctx.commitState(IncomeService.deleteFixedIncome(ctx.getState(), id));
           ctx.markViewsDirty();
           ctx.refreshShell();
           ctx.renderActiveView();
@@ -356,13 +359,14 @@ export class IncomesView implements AppView {
     if (action !== 'update-fixed-income') {
       return false;
     }
-    if (MoneyService.tryParseNonNegative(value) === null) {
+    const result = IncomeService.updateFixedIncomeAmount(ctx.getState(), id, value);
+    if (!result.ok) {
       return true;
     }
 
-    const nextState = FinanceService.updateFixedIncomeAmount(ctx.getState(), id, value);
+    const nextState = result.value;
     ctx.commitInlineState(nextState);
-    const summary = FinanceService.calculateSummary(nextState);
+    const summary = BudgetSummaryService.calculateSummary(nextState);
     ctx.markViewsDirty([TabId.RESUMEN, TabId.ANALISIS, TabId.CONFIGURACION]);
     ctx.refreshShell(summary);
 
@@ -376,7 +380,7 @@ export class IncomesView implements AppView {
     const updated = nextState.fixedIncomes.find((i) => i.id === id);
     const pctEl = document.getElementById(`finc-pct-${id}`);
     if (updated && pctEl) {
-      const pct = FinanceService.calculatePercentOfTotal(updated.amountNio, summary.totalIncomeNio);
+      const pct = BudgetSummaryService.calculatePercentOfTotal(updated.amountNio, summary.totalIncomeNio);
       const labelPrefix = pctEl.textContent?.split('·')[0]?.trim() ?? '';
       pctEl.textContent = labelPrefix ? `${labelPrefix} · ${pct}% del mes` : `${pct}% del mes`;
     }
@@ -447,7 +451,7 @@ export class IncomesView implements AppView {
     const pills: IncomeFilterPillVm[] = INCOME_CATEGORIES.map((cat) => ({
       code: cat.code,
       label: cat.label,
-      icon: cat.icon,
+      icon: INCOME_CATEGORY_STYLES[cat.code].icon,
       count: countByCat.get(cat.code) ?? 0,
       isActive: this.selectedCategoryFilter === cat.code,
     }));
@@ -465,12 +469,13 @@ export class IncomesView implements AppView {
     );
     const rows: VariableIncomeRowVm[] = filtered.map((item) => {
       const meta = INCOME_CATEGORY_META_MAP[item.category];
+      const style = INCOME_CATEGORY_STYLES[item.category];
       return {
         id: item.id,
         detail: item.detail,
         categoryLabel: meta.label,
-        categoryIcon: meta.icon,
-        badgeClass: meta.badgeClass,
+        categoryIcon: style.icon,
+        badgeClass: style.badgeClass,
         formattedAmount: MoneyService.formatDisplay(item.amountNio, state.displayCurrency, rate),
         formattedDate: formatShortDateTime(item.occurredAt),
       };
@@ -496,13 +501,14 @@ export class IncomesView implements AppView {
 
     const rows: FixedIncomeRowVm[] = state.fixedIncomes.map((inc) => {
       const meta = INCOME_CATEGORY_META_MAP[inc.category];
+      const style = INCOME_CATEGORY_STYLES[inc.category];
       return {
         id: inc.id,
         name: inc.name,
         categoryLabel: meta.label,
-        categoryIcon: meta.icon,
-        badgeClass: meta.badgeClass,
-        pct: FinanceService.calculatePercentOfTotal(inc.amountNio, summary.totalIncomeNio),
+        categoryIcon: style.icon,
+        badgeClass: style.badgeClass,
+        pct: BudgetSummaryService.calculatePercentOfTotal(inc.amountNio, summary.totalIncomeNio),
         inputVal: MoneyService.formatInputValue(inc.amountNio, state.displayCurrency, rate),
         symbol,
       };
