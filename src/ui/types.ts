@@ -1,11 +1,8 @@
-import type {
-  AccountBalanceSummary,
-  BudgetSummary,
-  DevicePreferences,
-  LedgerData,
-  MonthKey,
-} from '../domain/dtos';
-import type { ModalId, TabId } from '../domain/enums';
+import type { BudgetSummary } from '../domain/analytics/readModels';
+import type { DevicePreferences, LedgerData } from '../domain/ledger/entities';
+import type { AccountBalanceSummary } from '../domain/ledger/ledgerBalanceEngine';
+import type { MonthKey } from '../domain/shared/types';
+import type { ModalId, TabId } from './enums';
 
 export interface StoreUpdateOptions {
   readonly dirtyTabs?: readonly TabId[];

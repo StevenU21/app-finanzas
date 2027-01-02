@@ -1,23 +1,23 @@
 import Decimal from 'decimal.js';
 import { describe, expect, it } from 'vitest';
-import { AccountService } from './accountService';
-import { BudgetSummaryService } from './budgetSummaryService';
-import { CATEGORY_META_MAP, EXPENSE_CATEGORIES } from './categories';
-import { toIsoTimestamp, tryParseIsoTimestamp } from './dateUtils';
+import { AccountService } from './accounts/accountService';
+import { BudgetSummaryService } from './analytics/summaryService';
+import { GoalService } from './goals/goalService';
+import { createDefaultDevicePreferences, createDefaultLedgerData } from './ledger/entities';
+import { LedgerBalanceEngine } from './ledger/ledgerBalanceEngine';
+import { MoneyService } from './money/money';
+import { PreferencesService } from './preferences/preferencesService';
+import { toIsoTimestamp, tryParseIsoTimestamp } from './shared/dateUtils';
+import { AccountType, CurrencyCode, ExpenseCategory, GoalStatus, IncomeCategory, ThemeMode } from './shared/enums';
 import {
-  createDefaultDevicePreferences,
-  createDefaultLedgerData,
   DEFAULT_ACCOUNT_ID,
   DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
   type IsoTimestampString,
-} from './dtos';
-import { AccountType, CurrencyCode, ExpenseCategory, GoalStatus, IncomeCategory, ThemeMode } from './enums';
-import { ExpenseService } from './expenseService';
-import { GoalService } from './goalService';
-import { INCOME_CATEGORIES, INCOME_CATEGORY_META_MAP } from './incomeCategories';
-import { IncomeService } from './incomeService';
-import { MoneyService } from './money';
-import { PreferencesService } from './preferencesService';
+} from './shared/types';
+import { CATEGORY_META_MAP, EXPENSE_CATEGORIES } from './transactions/categories';
+import { ExpenseService } from './transactions/expenseService';
+import { INCOME_CATEGORIES, INCOME_CATEGORY_META_MAP } from './transactions/incomeCategories';
+import { IncomeService } from './transactions/incomeService';
 
 const RATE = DEFAULT_EXCHANGE_RATE_NIO_PER_USD;
 
@@ -159,14 +159,13 @@ describe('Split Domain Services', () => {
     const updatedRate = unwrap(PreferencesService.setExchangeRate(usdPrefs, '37.25', nowIso));
     expect(updatedRate.exchangeRateNioPerUsd).toBe('37.25');
 
-    // Resetting ledger via createDefaultLedgerData never touches DevicePreferences
     const freshLedger = createDefaultLedgerData(iso('2026-12-29T00:00:00.000Z'));
     expect(freshLedger.dailyExpenses).toEqual([]);
     expect(freshLedger.accounts).toHaveLength(1);
     expect('theme' in freshLedger).toBe(false);
   });
 
-  it('fixes the day-31 month overflow bug in GoalService.calculateGoalTime', () => {
+  it('returns pure structured GoalTimeline data without day-31 overflow or UI strings', () => {
     const jan31 = new Date(2026, 0, 31);
     const timeline = GoalService.calculateGoalTime(
       MoneyService.toNonNegativeNioString('2000'),
@@ -175,10 +174,22 @@ describe('Split Domain Services', () => {
       jan31,
     );
 
-    expect(timeline.completed).toBe(false);
-    expect(timeline.monthsCeil).toBe(1);
-    expect(timeline.label).toBe('1 mes');
-    expect(timeline.dateLabel).toBe('Feb 2026');
+    expect(timeline).toEqual({
+      status: 'scheduled',
+      completed: false,
+      monthsRemaining: 1,
+      estimatedYear: 2026,
+      estimatedMonthIndex: 1, // February (0-indexed), never March!
+    });
+
+    const completed = GoalService.calculateGoalTime('1000', '200', '1000', jan31);
+    expect(completed).toEqual({
+      status: 'completed',
+      completed: true,
+      monthsRemaining: 0,
+      estimatedYear: null,
+      estimatedMonthIndex: null,
+    });
   });
 
   it('separates consolidated available balance across months from current-month income and outflow', () => {
@@ -187,7 +198,6 @@ describe('Split Domain Services', () => {
     const febIso = toIsoTimestamp(febNow);
     let ledger = createDefaultLedgerData(janIso);
 
-    // January net surplus: +10,000 income - 2,000 expense = +8,000 carried into February
     ledger = unwrap(
       IncomeService.addVariableIncome(
         ledger,
@@ -205,7 +215,6 @@ describe('Split Domain Services', () => {
       ),
     );
 
-    // February: +3,000 income - 4,000 expense = exceeded monthly, yet +7,000 consolidated available
     ledger = unwrap(
       IncomeService.addVariableIncome(
         ledger,
@@ -232,7 +241,6 @@ describe('Split Domain Services', () => {
     expect(summary.totalOutflowNio).toBe('4000.0000');
     expect(summary.isMonthlyExceeded).toBe(true);
     expect(summary.allocatedPct).toBe('133');
-    expect(summary.barDailyWidth + summary.barGoalsWidth).toBeLessThanOrEqual(100);
   });
 
   it('only counts goals as outflow once a contribution is actively recorded and blocks overdraft', () => {
@@ -312,8 +320,8 @@ describe('Split Domain Services', () => {
     expect('originalMonthly' in flexGoal).toBe(false);
     expect('originalTarget' in flexGoal).toBe(false);
     const flexTimeline = GoalService.calculateGoalTime(flexGoal.targetNio, flexGoal.monthlyNio, flexGoal.savedNio);
-    expect(flexTimeline.label).toBe('A tu ritmo');
-    expect(flexTimeline.dateLabel).toBe('Abonos libres');
+    expect(flexTimeline.status).toBe('flexible');
+    expect(flexTimeline.monthsRemaining).toBeNull();
 
     const firstIso = iso('2026-05-10T09:30:00.000Z');
     const first = unwrap(
@@ -357,7 +365,7 @@ describe('Split Domain Services', () => {
     const updatedGoal = result.ledger.goals[0];
     expect(updatedGoal?.savedNio).toBe('1000.0000');
     expect(updatedGoal?.contributions).toHaveLength(2);
-    expect(AccountService.getAccountBalanceNative(result.ledger, DEFAULT_ACCOUNT_ID)?.toFixed(2)).toBe('1200.00');
+    expect(LedgerBalanceEngine.getAccountBalanceNative(result.ledger, DEFAULT_ACCOUNT_ID)?.toFixed(2)).toBe('1200.00');
 
     expect(
       GoalService.addContributionToGoal(
@@ -458,7 +466,7 @@ describe('Split Domain Services', () => {
     expect(summary.totalIncomeNio).toBe('13662.4300');
     expect(summary.totalDailyExpensesNio).toBe('366.2430');
     expect(summary.availableTotalNio).toBe('15127.4020');
-    expect(AccountService.getAccountBalanceNative(ledger, lafise.id)?.toFixed(2)).toBe('140.00');
+    expect(LedgerBalanceEngine.getAccountBalanceNative(ledger, lafise.id)?.toFixed(2)).toBe('140.00');
   });
 
   it('validates strict non-negative parsing via tryParseNonNegative and NIO formatting helpers', () => {
@@ -565,7 +573,6 @@ describe('Split Domain Services', () => {
     );
     const usdAcc = ledger.accounts.find((a) => a.name === 'Ahorro $')!;
 
-    // Create a $1,000 USD goal
     ledger = unwrap(
       GoalService.addGoal(
         ledger,
@@ -580,16 +587,13 @@ describe('Split Domain Services', () => {
     expect(goal.targetNative).toBe('1000.0000');
     expect(goal.status).toBe(GoalStatus.ACTIVE);
 
-    // Rate changes to 40: USD goal target MUST remain exactly $1,000 (not shrink!)
     const totalsAfterRateChange = GoalService.getGoalNativeTotals(ledger.goals[0]!);
     expect(totalsAfterRateChange.targetNative.toFixed(2)).toBe('1000.00');
 
-    // Editing monthly plan updates monthlyNative while preserving goal currency
     ledger = unwrap(GoalService.updateGoalMonthly(ledger, goal.id, '400', CurrencyCode.USD, '40', nowIso));
     expect(ledger.goals[0]?.monthlyNative).toBe('400.0000');
     expect(ledger.goals[0]?.currency).toBe(CurrencyCode.USD);
 
-    // Contribute $900 -> remaining is $100 (< monthly $400), so plannedGoalsMonthly must cap at $100 * 40 = 4000 NIO
     const contrib1 = unwrap(
       GoalService.addContributionToGoal(
         ledger,
@@ -599,14 +603,12 @@ describe('Split Domain Services', () => {
       ),
     );
     ledger = contrib1.ledger;
-    // Invalid date was sanitized to nowIso so account balance accurately deducts $900
     expect(ledger.goals[0]?.contributions[0]?.createdAt).toBe(nowIso);
-    expect(AccountService.getAccountBalanceNative(ledger, usdAcc.id)?.toFixed(2)).toBe('100.00');
+    expect(LedgerBalanceEngine.getAccountBalanceNative(ledger, usdAcc.id)?.toFixed(2)).toBe('100.00');
 
     const summaryBeforeComplete = BudgetSummaryService.calculateSummary(ledger, '40', refNow);
     expect(summaryBeforeComplete.plannedGoalsMonthlyNio).toBe('4000.0000');
 
-    // Complete goal with remaining $100 -> account hits 0 and can be archived
     ledger = unwrap(
       GoalService.addContributionToGoal(
         ledger,
@@ -616,23 +618,20 @@ describe('Split Domain Services', () => {
       ),
     ).ledger;
     expect(ledger.goals[0]?.status).toBe(GoalStatus.COMPLETED);
-    expect(AccountService.getAccountBalanceNative(ledger, usdAcc.id)?.toFixed(2)).toBe('0.00');
+    expect(LedgerBalanceEngine.getAccountBalanceNative(ledger, usdAcc.id)?.toFixed(2)).toBe('0.00');
 
     ledger = unwrap(AccountService.archiveOrDeleteAccount(ledger, usdAcc.id, nowIso)).ledger;
     expect(ledger.accounts.find((a) => a.id === usdAcc.id)?.isArchived).toBe(true);
 
-    // Archiving completed goal MUST keep contributions intact (NO phantom $1,000 refund!)
     const archivedGoalRes = unwrap(GoalService.archiveOrDeleteGoal(ledger, goal.id, nowIso));
     expect(archivedGoalRes.deleted).toBe(false);
     ledger = archivedGoalRes.ledger;
     expect(ledger.goals[0]?.status).toBe(GoalStatus.ARCHIVED);
-    expect(AccountService.getAccountBalanceNative(ledger, usdAcc.id)?.toFixed(2)).toBe('0.00');
+    expect(LedgerBalanceEngine.getAccountBalanceNative(ledger, usdAcc.id)?.toFixed(2)).toBe('0.00');
     expect(BudgetSummaryService.calculateSummary(ledger, '40', refNow).availableTotalNio).toBe('0.0000');
 
-    // Refunding a completed goal is strictly blocked
     expect(GoalService.refundAndDeleteGoal(ledger, goal.id, nowIso).ok).toBe(false);
 
-    // Goal with 0 contributions deletes cleanly
     ledger = unwrap(
       GoalService.addGoal(
         ledger,
@@ -653,7 +652,6 @@ describe('Split Domain Services', () => {
     const nowIso = toIsoTimestamp(refNow);
     let ledger = createDefaultLedgerData(nowIso);
 
-    // Sub-precision amounts (< 0.00005) are rejected before creating 0.0000 ghost rows
     expect(
       IncomeService.addVariableIncome(
         ledger,
@@ -693,11 +691,9 @@ describe('Split Domain Services', () => {
       ).ok,
     ).toBe(false);
 
-    // Mark-to-market availableTotalNio reflects current exchange rate cleanly ($200 * 40 = C$ 8,000)
     const summaryAt40 = BudgetSummaryService.calculateSummary(ledger, '40', refNow);
     expect(summaryAt40.availableTotalNio).toBe('8000.0000');
 
-    // Inverse-command Undo restores expense on current ledger cleanly
     ledger = unwrap(
       ExpenseService.addDailyExpense(
         ledger,
@@ -710,6 +706,6 @@ describe('Split Domain Services', () => {
     const afterDelete = ExpenseService.deleteDailyExpense(ledger, expense.id, nowIso);
     const restored = unwrap(ExpenseService.restoreDailyExpense(afterDelete, expense, nowIso));
     expect(restored.dailyExpenses).toHaveLength(1);
-    expect(AccountService.getAccountBalanceNative(restored, usdAcc.id)?.toFixed(2)).toBe('150.00');
+    expect(LedgerBalanceEngine.getAccountBalanceNative(restored, usdAcc.id)?.toFixed(2)).toBe('150.00');
   });
 });

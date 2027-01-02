@@ -1,5 +1,5 @@
-import { formatMonthLabel } from '../domain/dateUtils';
-import type { MonthKey } from '../domain/dtos';
+import { formatMonthLabel } from '../domain/shared/dateUtils';
+import type { MonthKey } from '../domain/shared/types';
 
 export function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);

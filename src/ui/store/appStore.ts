@@ -1,15 +1,12 @@
-import { AccountService } from '../../domain/accountService';
-import { BudgetSummaryService } from '../../domain/budgetSummaryService';
-import { shiftMonthKey, toLocalMonthKey } from '../../domain/dateUtils';
-import type {
-  AccountBalanceSummary,
-  BudgetSummary,
-  DevicePreferences,
-  LedgerData,
-  MonthKey,
-} from '../../domain/dtos';
-import { TabId } from '../../domain/enums';
-import type { StorageSaveResult } from '../../storage/storageTypes';
+import { AccountService } from '../../domain/accounts/accountService';
+import type { BudgetSummary } from '../../domain/analytics/readModels';
+import { BudgetSummaryService } from '../../domain/analytics/summaryService';
+import type { DevicePreferences, LedgerData } from '../../domain/ledger/entities';
+import { LedgerBalanceEngine, type AccountBalanceSummary } from '../../domain/ledger/ledgerBalanceEngine';
+import { shiftMonthKey, toLocalMonthKey } from '../../domain/shared/dateUtils';
+import type { MonthKey } from '../../domain/shared/types';
+import type { StorageSaveResult } from '../../infrastructure/storage/storageTypes';
+import { TabId } from '../enums';
 import type { LedgerDispatchOptions, StoreUpdateOptions } from '../types';
 
 export interface LedgerPersistencePort {
@@ -32,7 +29,7 @@ export interface AppStoreCallbacks {
   readonly onSaveError: (message: string) => void;
 }
 
-const MONTH_DEPENDENT_TABS: readonly TabId[] = [TabId.INGRESOS, TabId.GASTOS, TabId.ANALISIS];
+const MONTH_DEPENDENT_TABS: readonly TabId[] = [TabId.INGRESOS, TabId.GASTOS];
 
 export class AppStore {
   private ledger: LedgerData;
@@ -131,7 +128,7 @@ export class AppStore {
       this.balancesCacheRate !== rate ||
       this.cachedBalances === null
     ) {
-      this.cachedBalances = AccountService.calculateAccountBalances(this.ledger, rate);
+      this.cachedBalances = LedgerBalanceEngine.calculateAccountBalances(this.ledger, rate);
       this.cachedActiveBalances = this.cachedBalances.filter((b) => !b.account.isArchived);
       this.balancesCacheLedger = this.ledger;
       this.balancesCacheRate = rate;

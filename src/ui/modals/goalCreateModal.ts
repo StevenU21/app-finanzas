@@ -1,7 +1,8 @@
-import { ModalId, TabId } from '../../domain/enums';
-import { GoalService } from '../../domain/goalService';
-import { MoneyService } from '../../domain/money';
+import { GoalService } from '../../domain/goals/goalService';
+import { MoneyService } from '../../domain/money/money';
 import { byId } from '../dom';
+import { ModalId, TabId } from '../enums';
+import { formatGoalTimeline } from '../presenters/goalPresenter';
 import { renderFormModalShellHtml } from '../templates/uiChrome';
 import type { AppModal, AppViewContext } from '../types';
 
@@ -119,9 +120,10 @@ export class GoalCreateModal implements AppModal {
       const monthlyNio = MoneyService.toBaseNio(monthlyDec, prefs.displayCurrency, rate);
       const savedNio = MoneyService.toBaseNio(savedDec, prefs.displayCurrency, rate);
 
-      const calc = GoalService.calculateGoalTime(targetNio, monthlyNio, savedNio);
+      const timeline = GoalService.calculateGoalTime(targetNio, monthlyNio, savedNio);
+      const calc = formatGoalTimeline(timeline);
       previewBox.classList.remove('hidden');
-      byId('goal-preview-time').textContent = calc.completed ? calc.label : `${calc.label} (${calc.dateLabel})`;
+      byId('goal-preview-time').textContent = timeline.completed ? calc.label : `${calc.label} (${calc.dateLabel})`;
     } else {
       previewBox.classList.add('hidden');
     }

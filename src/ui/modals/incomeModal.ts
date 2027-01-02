@@ -1,7 +1,8 @@
-import { IncomeCategory, ModalId, TabId } from '../../domain/enums';
-import { INCOME_CATEGORY_CATALOG } from '../../domain/incomeCategories';
-import { IncomeService } from '../../domain/incomeService';
+import { IncomeCategory } from '../../domain/shared/enums';
+import { INCOME_CATEGORY_CATALOG } from '../../domain/transactions/incomeCategories';
+import { IncomeService } from '../../domain/transactions/incomeService';
 import { INCOME_CATEGORY_STYLES } from '../categoryStyles';
+import { ModalId, TabId } from '../enums';
 import { renderCategoryPickerGridHtml, TransactionModal } from './transactionModal';
 
 export function renderIncomeCategoryPickerGridHtml(selectedCategory: IncomeCategory): string {

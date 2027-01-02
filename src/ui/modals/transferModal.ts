@@ -1,13 +1,15 @@
-import { AccountService } from '../../domain/accountService';
+import { AccountService } from '../../domain/accounts/accountService';
+import { TransferService } from '../../domain/accounts/transferService';
+import { ExchangeRateService } from '../../domain/money/exchangeRate';
+import { MoneyService } from '../../domain/money/money';
 import {
   formatQuickDateChipLabel,
   fromDateTimeLocalInputValue,
   toDateTimeLocalInputValue,
-} from '../../domain/dateUtils';
-import { ModalId } from '../../domain/enums';
-import { MoneyService } from '../../domain/money';
+} from '../../domain/shared/dateUtils';
 import { renderAccountChipsHtml } from '../accountPicker';
 import { byId } from '../dom';
+import { ModalId } from '../enums';
 import { renderIcons } from '../icons';
 import { renderFormModalShellHtml, renderQuickDateFieldHtml } from '../templates/uiChrome';
 import type { AppModal, AppViewContext, ViewActionHandler } from '../types';
@@ -91,7 +93,7 @@ export class TransferModal implements AppModal {
       const rateInput = byId<HTMLInputElement>('transfer-exchange-rate');
       const noteInput = byId<HTMLInputElement>('transfer-note');
 
-      const result = AccountService.addTransfer(
+      const result = TransferService.addTransfer(
         ctx.getLedger(),
         {
           fromAccountId: this.fromId,
@@ -115,7 +117,7 @@ export class TransferModal implements AppModal {
 
       const formatted = MoneyService.formatNative(info.transfer.fromAmountNative, info.fromCurrency);
       ctx.showUndoToast(`Trasladados ${formatted} (${info.fromAccountName} → ${info.toAccountName})`, () => {
-        const undone = AccountService.deleteTransfer(ctx.getLedger(), info.transfer.id);
+        const undone = TransferService.deleteTransfer(ctx.getLedger(), info.transfer.id);
         if (!undone.ok) {
           ctx.showToast(undone.error, true);
           return;
@@ -212,7 +214,7 @@ export class TransferModal implements AppModal {
     const isCross = Boolean(fromEntry && toEntry && fromEntry.account.currency !== toEntry.account.currency);
     byId('transfer-rate-section').classList.toggle('hidden', !isCross);
     if (isCross && fromEntry && toEntry && refreshRate) {
-      byId<HTMLInputElement>('transfer-exchange-rate').value = AccountService.resolveTransferRate(
+      byId<HTMLInputElement>('transfer-exchange-rate').value = ExchangeRateService.resolveTransferRate(
         fromEntry.account,
         toEntry.account,
         globalRate,
@@ -237,14 +239,14 @@ export class TransferModal implements AppModal {
     }
 
     const rateInputVal = byId<HTMLInputElement>('transfer-exchange-rate').value.trim();
-    const rateStr = rateInputVal || AccountService.resolveTransferRate(fromAcc, toAcc, globalRate);
+    const rateStr = rateInputVal || ExchangeRateService.resolveTransferRate(fromAcc, toAcc, globalRate);
     const rateDec = MoneyService.tryParseNonNegative(rateStr);
     if (!rateDec || rateDec.lessThanOrEqualTo(0)) {
       previewBox.classList.add('hidden');
       return;
     }
 
-    const toAmount = AccountService.convertTransferAmount(amountDec, fromAcc.currency, toAcc.currency, rateDec);
+    const toAmount = ExchangeRateService.convertAmount(amountDec, fromAcc.currency, toAcc.currency, rateDec);
     previewText.textContent = `${toAcc.name} recibirá ${MoneyService.formatNative(
       toAmount,
       toAcc.currency,

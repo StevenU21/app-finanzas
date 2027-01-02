@@ -1,17 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AccountService } from '../../domain/accountService';
-import { BudgetSummaryService } from '../../domain/budgetSummaryService';
-import { toIsoTimestamp, tryParseMonthKey } from '../../domain/dateUtils';
+import { BudgetSummaryService } from '../../domain/analytics/summaryService';
 import {
   createDefaultDevicePreferences,
   createDefaultLedgerData,
   type DevicePreferences,
   type LedgerData,
-  type MonthKey,
-} from '../../domain/dtos';
-import { CurrencyCode, IncomeCategory, TabId, ThemeMode } from '../../domain/enums';
-import { IncomeService } from '../../domain/incomeService';
-import { PreferencesService } from '../../domain/preferencesService';
+} from '../../domain/ledger/entities';
+import { LedgerBalanceEngine } from '../../domain/ledger/ledgerBalanceEngine';
+import { PreferencesService } from '../../domain/preferences/preferencesService';
+import { toIsoTimestamp, tryParseMonthKey } from '../../domain/shared/dateUtils';
+import { CurrencyCode, IncomeCategory, ThemeMode } from '../../domain/shared/enums';
+import type { MonthKey } from '../../domain/shared/types';
+import { IncomeService } from '../../domain/transactions/incomeService';
+import { TabId } from '../enums';
 import { AppStore, type StoreChangeEvent } from './appStore';
 
 function mk(raw: string): MonthKey {
@@ -45,7 +46,7 @@ describe('AppStore', () => {
       refNow,
     );
 
-    const balancesSpy = vi.spyOn(AccountService, 'calculateAccountBalances');
+    const balancesSpy = vi.spyOn(LedgerBalanceEngine, 'calculateAccountBalances');
     const summarySpy = vi.spyOn(BudgetSummaryService, 'calculateSummary');
 
     // Multiple reads on same ledger + rate -> single underlying calculation
@@ -178,7 +179,7 @@ describe('AppStore', () => {
 
     store.shiftSelectedMonth(-1);
     expect(store.getSelectedMonthKey()).toBe('2026-12');
-    expect(events[0]?.dirtyTabs).toEqual([TabId.INGRESOS, TabId.GASTOS, TabId.ANALISIS]);
+    expect(events[0]?.dirtyTabs).toEqual([TabId.INGRESOS, TabId.GASTOS]);
     expect(events[0]?.refreshShell).toBe(false);
 
     store.selectMonth(mk('2026-10'));

@@ -1,6 +1,6 @@
-import type { AccountBalanceSummary } from '../domain/dtos';
-import { AccountType, CurrencyCode } from '../domain/enums';
-import { MoneyService } from '../domain/money';
+import type { AccountBalanceSummary } from '../domain/ledger/ledgerBalanceEngine';
+import { MoneyService } from '../domain/money/money';
+import { AccountType, CurrencyCode } from '../domain/shared/enums';
 import { escapeHtml } from './dom';
 import type { AppIconName } from './icons';
 

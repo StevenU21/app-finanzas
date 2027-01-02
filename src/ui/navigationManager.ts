@@ -1,6 +1,6 @@
-import { formatMonthLabel, toLocalMonthKey } from '../domain/dateUtils';
-import { TabId } from '../domain/enums';
+import { formatMonthLabel, toLocalMonthKey } from '../domain/shared/dateUtils';
 import { byId, setActiveAttr } from './dom';
+import { TabId } from './enums';
 import type { AppIconName } from './icons';
 
 export interface TabBadgeSpec {
@@ -36,7 +36,7 @@ export const TAB_REGISTRY: readonly TabSpec[] = [
     id: TabId.INGRESOS,
     navLabel: 'Ingresos',
     headerTitle: 'Ingresos',
-    subtitle: () => 'Entradas registradas por mes',
+    subtitle: () => 'Entradas registradas y análisis mensual',
     icon: 'banknote',
     isSecondary: false,
     badge: {
@@ -48,7 +48,7 @@ export const TAB_REGISTRY: readonly TabSpec[] = [
     id: TabId.GASTOS,
     navLabel: 'Gastos',
     headerTitle: 'Gastos',
-    subtitle: () => 'Gastos registrados por mes',
+    subtitle: () => 'Gastos registrados y análisis mensual',
     icon: 'receipt',
     isSecondary: false,
     badge: {
@@ -57,11 +57,11 @@ export const TAB_REGISTRY: readonly TabSpec[] = [
     },
   },
   {
-    id: TabId.ANALISIS,
-    navLabel: 'Análisis',
-    headerTitle: 'Análisis',
-    subtitle: () => 'Evolución y distribución mensual',
-    icon: 'bar-chart-3',
+    id: TabId.CUENTAS,
+    navLabel: 'Cuentas',
+    headerTitle: 'Cuentas',
+    subtitle: () => 'Saldos por moneda, tasas y traslados',
+    icon: 'wallet',
     isSecondary: false,
   },
   {
@@ -75,14 +75,6 @@ export const TAB_REGISTRY: readonly TabSpec[] = [
       key: 'goals',
       cls: 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300',
     },
-  },
-  {
-    id: TabId.CUENTAS,
-    navLabel: 'Cuentas',
-    headerTitle: 'Cuentas',
-    subtitle: () => 'Saldos por moneda, tasas y traslados',
-    icon: 'wallet',
-    isSecondary: true,
   },
   {
     id: TabId.CONFIGURACION,

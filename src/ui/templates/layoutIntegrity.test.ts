@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ModalId, TabId } from '../../domain/enums';
 import { ActionDispatcher } from '../actionDispatcher';
+import { ModalId, TabId } from '../enums';
 import { isAppIconName } from '../icons';
 import { AccountModal } from '../modals/accountModal';
 import { ExchangeRateModal } from '../modals/exchangeRateModal';
@@ -13,7 +13,6 @@ import { TransferModal } from '../modals/transferModal';
 import { TAB_ORDER } from '../navigationManager';
 import type { AppModal, AppView } from '../types';
 import { AccountsView } from '../views/accountsView';
-import { AnalyticsView } from '../views/analyticsView';
 import { ExpensesView } from '../views/expensesView';
 import { GoalsView } from '../views/goalsView';
 import { HomeView } from '../views/homeView';
@@ -27,6 +26,7 @@ const GLOBAL_SHELL_ACTIONS = [
   'switch-tab',
   'shift-month',
   'reset-month-today',
+  'select-analytics-month',
   'scroll-strip',
   'toggle-quick-date',
   'set-currency',
@@ -44,9 +44,8 @@ function createAllComponents(): {
       [TabId.RESUMEN]: new HomeView(),
       [TabId.INGRESOS]: new IncomesView(),
       [TabId.GASTOS]: new ExpensesView(),
-      [TabId.ANALISIS]: new AnalyticsView(),
-      [TabId.METAS]: new GoalsView(),
       [TabId.CUENTAS]: new AccountsView(),
+      [TabId.METAS]: new GoalsView(),
       [TabId.CONFIGURACION]: new SettingsView(),
     },
     modals: [
@@ -63,7 +62,7 @@ function createAllComponents(): {
 }
 
 describe('Modular App Layout Integrity', () => {
-  it('mounts all 7 views and all 8 modals with every required ID and zero duplicate IDs', () => {
+  it('mounts all 6 views and all 8 modals with every required ID and zero duplicate IDs', () => {
     const { views, modals } = createAllComponents();
 
     const html = renderAppShellHtml(
@@ -111,7 +110,10 @@ describe('Modular App Layout Integrity', () => {
       'goals-archived-section',
       'accounts-full-list',
       'accounts-transfers-list',
-      'analytics-dashboard-content',
+      'ingresos-panel-list',
+      'ingresos-panel-analytics',
+      'gastos-panel-list',
+      'gastos-panel-analytics',
       'backup-current-summary',
       'backup-file-input',
     ]) {

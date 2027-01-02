@@ -1,18 +1,19 @@
-import type { CategoryCatalog } from '../../domain/categoryCatalog';
+import type { LedgerData } from '../../domain/ledger/entities';
+import { MoneyService } from '../../domain/money/money';
 import {
   formatQuickDateChipLabel,
   fromDateTimeLocalInputValue,
   isoToLocalMonthKey,
   toDateTimeLocalInputValue,
   toLocalMonthKey,
-} from '../../domain/dateUtils';
-import type { IsoTimestampString, LedgerData } from '../../domain/dtos';
-import type { ModalId, TabId } from '../../domain/enums';
-import { MoneyService } from '../../domain/money';
-import type { DomainResult } from '../../domain/result';
+} from '../../domain/shared/dateUtils';
+import type { DomainResult } from '../../domain/shared/result';
+import type { IsoTimestampString } from '../../domain/shared/types';
+import type { CategoryCatalog } from '../../domain/transactions/categoryCatalog';
 import { renderAccountChipsHtml } from '../accountPicker';
 import type { CategoryVisualStyle } from '../categoryStyles';
 import { byId, escapeHtml, resolveOptionalDetail } from '../dom';
+import type { ModalId, TabId } from '../enums';
 import { renderIcons } from '../icons';
 import { renderFormModalShellHtml, renderQuickDateFieldHtml } from '../templates/uiChrome';
 import type { AppModal, AppViewContext, ViewActionHandler } from '../types';

@@ -1,7 +1,8 @@
-import { EXPENSE_CATEGORY_CATALOG } from '../../domain/categories';
-import { ExpenseCategory, ModalId, TabId } from '../../domain/enums';
-import { ExpenseService } from '../../domain/expenseService';
+import { ExpenseCategory } from '../../domain/shared/enums';
+import { EXPENSE_CATEGORY_CATALOG } from '../../domain/transactions/categories';
+import { ExpenseService } from '../../domain/transactions/expenseService';
 import { EXPENSE_CATEGORY_STYLES } from '../categoryStyles';
+import { ModalId, TabId } from '../enums';
 import { renderCategoryPickerGridHtml, TransactionModal } from './transactionModal';
 
 export function renderExpenseCategoryPickerGridHtml(selectedCategory: ExpenseCategory): string {

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { EXPENSE_CATEGORY_CATALOG } from '../domain/categories';
-import { createCategoryCatalog } from '../domain/categoryCatalog';
-import { ExpenseCategory, IncomeCategory, ModalId, TabId } from '../domain/enums';
-import { INCOME_CATEGORY_CATALOG } from '../domain/incomeCategories';
+import { ExpenseCategory, IncomeCategory } from '../domain/shared/enums';
+import { EXPENSE_CATEGORY_CATALOG } from '../domain/transactions/categories';
+import { createCategoryCatalog } from '../domain/transactions/categoryCatalog';
+import { INCOME_CATEGORY_CATALOG } from '../domain/transactions/incomeCategories';
 import { ActionDispatcher } from './actionDispatcher';
 import { EXPENSE_CATEGORY_STYLES, INCOME_CATEGORY_STYLES } from './categoryStyles';
+import { ModalId, TabId } from './enums';
 import { isAppIconName } from './icons';
 import { MODAL_REGISTRY } from './modalManager';
 import { PRIMARY_TABS, SECONDARY_TABS, TAB_ORDER, TAB_REGISTRY, TAB_SPEC_MAP } from './navigationManager';
@@ -65,11 +66,18 @@ describe('OCP Registries & Category Catalogs', () => {
     }
   });
 
-  it('TAB_REGISTRY covers every TabId, partitions primary/secondary tabs, and uses registered icons', () => {
+  it('TAB_REGISTRY covers every TabId, puts Cuentas in slot 4 of primary tabs, and uses registered icons', () => {
     const allTabIds = Object.values(TabId);
     expect(TAB_ORDER).toHaveLength(allTabIds.length);
     expect(new Set(TAB_ORDER)).toEqual(new Set(allTabIds));
-    expect(PRIMARY_TABS.length + SECONDARY_TABS.length).toBe(TAB_REGISTRY.length);
+    expect(PRIMARY_TABS.map((t) => t.id)).toEqual([
+      TabId.RESUMEN,
+      TabId.INGRESOS,
+      TabId.GASTOS,
+      TabId.CUENTAS,
+      TabId.METAS,
+    ]);
+    expect(SECONDARY_TABS.map((t) => t.id)).toEqual([TabId.CONFIGURACION]);
     for (const spec of TAB_REGISTRY) {
       expect(TAB_SPEC_MAP[spec.id]).toBe(spec);
       expect(isAppIconName(spec.icon)).toBe(true);

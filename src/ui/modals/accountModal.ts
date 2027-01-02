@@ -1,8 +1,9 @@
-import { AccountService } from '../../domain/accountService';
-import { AccountType, CurrencyCode, ModalId } from '../../domain/enums';
-import { MoneyService } from '../../domain/money';
+import { AccountService } from '../../domain/accounts/accountService';
+import { MoneyService } from '../../domain/money/money';
+import { AccountType, CurrencyCode } from '../../domain/shared/enums';
 import { renderAccountTypeChipsHtml } from '../accountPicker';
 import { byId, setActiveAttr } from '../dom';
+import { ModalId } from '../enums';
 import { renderIcons } from '../icons';
 import { renderFormModalShellHtml } from '../templates/uiChrome';
 import type { AppModal, AppViewContext, ViewActionHandler } from '../types';

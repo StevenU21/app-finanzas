@@ -1,9 +1,12 @@
-import { AccountService } from '../../domain/accountService';
-import { formatShortDateTime } from '../../domain/dateUtils';
-import { CurrencyCode, TabId } from '../../domain/enums';
-import { MoneyService } from '../../domain/money';
+import { AccountService } from '../../domain/accounts/accountService';
+import { TransferService } from '../../domain/accounts/transferService';
+import { LedgerBalanceEngine } from '../../domain/ledger/ledgerBalanceEngine';
+import { MoneyService } from '../../domain/money/money';
+import { formatShortDateTime } from '../../domain/shared/dateUtils';
+import { CurrencyCode } from '../../domain/shared/enums';
 import { ACCOUNT_TYPE_META_MAP, renderAccountsStripHtml } from '../accountPicker';
 import { byId, escapeHtml } from '../dom';
+import { TabId } from '../enums';
 import type { AppView, AppViewContext, ViewActionHandler } from '../types';
 
 export interface TransferHistoryRowVm {
@@ -130,7 +133,7 @@ export class AccountsView implements AppView {
       rate,
     );
 
-    const totals = AccountService.summarizeBalancesByCurrency(activeBalances);
+    const totals = LedgerBalanceEngine.summarizeBalancesByCurrency(activeBalances);
     const breakdownParts: string[] = [];
     if (totals.hasNio) {
       breakdownParts.push(`Córdobas: ${MoneyService.formatNative(totals.totalNioNative, CurrencyCode.NIO)}`);
@@ -239,14 +242,14 @@ export class AccountsView implements AppView {
         if (!deletedTransfer) {
           return;
         }
-        const result = AccountService.deleteTransfer(ledger, id);
+        const result = TransferService.deleteTransfer(ledger, id);
         if (!result.ok) {
           ctx.showToast(result.error, true);
           return;
         }
         ctx.dispatchLedger(result.value);
         ctx.showUndoToast('Traslado eliminado', () => {
-          const restored = AccountService.restoreTransfer(ctx.getLedger(), deletedTransfer);
+          const restored = TransferService.restoreTransfer(ctx.getLedger(), deletedTransfer);
           if (!restored.ok) {
             ctx.showToast(restored.error, true);
             return;

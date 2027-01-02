@@ -1,9 +1,10 @@
-import type { BudgetSummary } from '../../domain/dtos';
-import { ModalId, TabId } from '../../domain/enums';
-import { GoalService } from '../../domain/goalService';
-import { MoneyService } from '../../domain/money';
+import type { BudgetSummary } from '../../domain/analytics/readModels';
+import { GoalService } from '../../domain/goals/goalService';
+import { MoneyService } from '../../domain/money/money';
 import { byId, escapeHtml } from '../dom';
+import { ModalId, TabId } from '../enums';
 import { renderIcons } from '../icons';
+import { formatGoalTimeline } from '../presenters/goalPresenter';
 import type { AppView, AppViewContext, ViewActionHandler } from '../types';
 
 export {
@@ -194,10 +195,12 @@ export class GoalsView implements AppView {
     const activeGoals = GoalService.getActiveGoals(ledger);
     const rows: GoalCardVm[] = activeGoals.map((goal) => {
       const totals = GoalService.getGoalNativeTotals(goal);
-      const calc = GoalService.calculateGoalTime(
-        totals.targetNative.toFixed(4),
-        totals.monthlyNative.toFixed(4),
-        totals.savedNative.toFixed(4),
+      const calc = formatGoalTimeline(
+        GoalService.calculateGoalTime(
+          totals.targetNative.toFixed(4),
+          totals.monthlyNative.toFixed(4),
+          totals.savedNative.toFixed(4),
+        ),
       );
       const savedDisplayVal = GoalService.toDisplayCurrency(
         totals.savedNative,
@@ -405,10 +408,12 @@ export class GoalsView implements AppView {
     const updated = nextLedger.goals.find((g) => g.id === id);
     if (updated) {
       const totals = GoalService.getGoalNativeTotals(updated);
-      const calc = GoalService.calculateGoalTime(
-        totals.targetNative.toFixed(4),
-        totals.monthlyNative.toFixed(4),
-        totals.savedNative.toFixed(4),
+      const calc = formatGoalTimeline(
+        GoalService.calculateGoalTime(
+          totals.targetNative.toFixed(4),
+          totals.monthlyNative.toFixed(4),
+          totals.savedNative.toFixed(4),
+        ),
       );
       const timeEl = document.getElementById(`time-label-${id}`);
       const dateEl = document.getElementById(`date-label-${id}`);

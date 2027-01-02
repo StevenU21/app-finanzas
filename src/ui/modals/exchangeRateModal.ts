@@ -1,6 +1,6 @@
-import { ModalId } from '../../domain/enums';
-import { PreferencesService } from '../../domain/preferencesService';
+import { PreferencesService } from '../../domain/preferences/preferencesService';
 import { byId } from '../dom';
+import { ModalId } from '../enums';
 import { renderFormModalShellHtml } from '../templates/uiChrome';
 import type { AppModal, AppViewContext } from '../types';
 

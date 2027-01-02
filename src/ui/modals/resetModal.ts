@@ -1,5 +1,5 @@
-import { createDefaultLedgerData } from '../../domain/dtos';
-import { ModalId } from '../../domain/enums';
+import { createDefaultLedgerData } from '../../domain/ledger/entities';
+import { ModalId } from '../enums';
 import type { AppModal, ViewActionHandler } from '../types';
 
 export class ResetModal implements AppModal {

@@ -1,19 +1,24 @@
-import type { CategoryCatalog } from '../../domain/categoryCatalog';
+import type Decimal from 'decimal.js';
+import type { LedgerData } from '../../domain/ledger/entities';
+import { MoneyService } from '../../domain/money/money';
 import {
   formatDateGroupLabel,
   formatMonthLabel,
   formatShortDateTime,
   toLocalMonthKey,
-} from '../../domain/dateUtils';
-import type { DecimalAmountString, IsoTimestampString, LedgerData, MonthKey, NioDecimalString } from '../../domain/dtos';
-import { CurrencyCode, ModalId, TabId } from '../../domain/enums';
-import { MoneyService } from '../../domain/money';
-import type { DomainResult } from '../../domain/result';
+} from '../../domain/shared/dateUtils';
+import { CurrencyCode } from '../../domain/shared/enums';
+import type { DomainResult } from '../../domain/shared/result';
+import type { DecimalAmountString, IsoTimestampString, MonthKey, NioDecimalString } from '../../domain/shared/types';
+import type { CategoryCatalog } from '../../domain/transactions/categoryCatalog';
 import type { CategoryVisualStyle } from '../categoryStyles';
-import { byId, escapeHtml, updateReturnToCurrentMonthButton } from '../dom';
+import { byId, escapeHtml, setActiveAttr, updateReturnToCurrentMonthButton } from '../dom';
+import type { ModalId, TabId } from '../enums';
 import { renderIcons, type AppIconName } from '../icons';
 import { renderCategoryFilterStripHtml, renderMonthNavigatorHtml } from '../templates/uiChrome';
 import type { AppView, AppViewContext, ViewActionHandler } from '../types';
+
+export type TransactionSubview = 'list' | 'analytics';
 
 export interface TransactionRecord<C extends string> {
   readonly id: string;
@@ -46,6 +51,7 @@ export interface TransactionRowVm {
 
 export interface TransactionListAccentTheme {
   readonly activePillClass: string;
+  readonly activeSubviewClass: string;
   readonly totalTextClass: string;
   readonly addButtonClass: string;
   readonly rowAmountClass: string;
@@ -55,6 +61,7 @@ export interface TransactionListAccentTheme {
 export const TRANSACTION_LIST_ACCENTS: Readonly<Record<'emerald' | 'rose', TransactionListAccentTheme>> = {
   emerald: {
     activePillClass: 'bg-emerald-600 text-white border-emerald-600 shadow-xs',
+    activeSubviewClass: 'data-[active=true]:text-emerald-600 dark:data-[active=true]:text-emerald-400',
     totalTextClass: 'text-emerald-600 dark:text-emerald-400',
     addButtonClass: 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-700',
     rowAmountClass: 'text-emerald-600 dark:text-emerald-400',
@@ -62,6 +69,7 @@ export const TRANSACTION_LIST_ACCENTS: Readonly<Record<'emerald' | 'rose', Trans
   },
   rose: {
     activePillClass: 'bg-rose-600 text-white border-rose-600 shadow-xs',
+    activeSubviewClass: 'data-[active=true]:text-rose-600 dark:data-[active=true]:text-rose-400',
     totalTextClass: 'text-rose-600 dark:text-rose-400',
     addButtonClass: 'bg-rose-600 hover:bg-rose-700 active:bg-rose-700',
     rowAmountClass: 'text-rose-600 dark:text-rose-400',
@@ -86,6 +94,8 @@ export interface TransactionListConfig<C extends string, TItem extends Transacti
   readonly deletedToast: string;
   readonly filterAction: string;
   readonly deleteAction: string;
+  readonly subviewAction: string;
+  readonly toggleZeroCategoriesAction: string;
   readonly catalog: CategoryCatalog<C>;
   readonly styles: Readonly<Record<C, CategoryVisualStyle>>;
   readonly getMonthItems: (ledger: LedgerData, monthKey: MonthKey, filter: C | 'ALL') => readonly TItem[];
@@ -93,6 +103,14 @@ export interface TransactionListConfig<C extends string, TItem extends Transacti
   readonly findItemById: (ledger: LedgerData, id: string) => TItem | undefined;
   readonly deleteItem: (ledger: LedgerData, id: string) => DomainResult<LedgerData>;
   readonly restoreItem: (ledger: LedgerData, item: TItem) => DomainResult<LedgerData>;
+  readonly renderAnalyticsHtml: (opts: {
+    readonly ledger: LedgerData;
+    readonly selectedMonthKey: MonthKey;
+    readonly displayCurrency: CurrencyCode;
+    readonly rate: Decimal;
+    readonly showZeroCategories: boolean;
+    readonly now: Date;
+  }) => string;
 }
 
 export function renderTransactionFilterPillsHtml<C extends string>(
@@ -207,6 +225,8 @@ export function renderTransactionsListHtml(
 export class TransactionListView<C extends string, TItem extends TransactionRecord<C>> implements AppView {
   readonly tabId: TabId;
   private selectedCategoryFilter: C | 'ALL' = 'ALL';
+  private activeSubview: TransactionSubview = 'list';
+  private showZeroCategories = false;
 
   constructor(private readonly config: TransactionListConfig<C, TItem>) {
     this.tabId = config.tabId;
@@ -233,8 +253,26 @@ export class TransactionListView<C extends string, TItem extends TransactionReco
             </button>
           </div>
         </div>
-        ${renderCategoryFilterStripHtml(cfg.filtersId)}
-        <div id="${cfg.listId}" class="space-y-4"></div>
+
+        <div class="bg-slate-200/70 dark:bg-slate-800/80 p-1 rounded-2xl grid grid-cols-2 gap-1 lg:max-w-sm">
+          <button type="button" id="${cfg.tabId}-subview-list" data-action="${cfg.subviewAction}" data-subview="list" data-active="true" aria-pressed="true"
+            class="min-h-9 py-1.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 data-[active=true]:bg-white dark:data-[active=true]:bg-slate-700 ${theme.activeSubviewClass} data-[active=true]:shadow-xs inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+            <i data-lucide="${cfg.emptyIcon}" class="w-3.5 h-3.5"></i>
+            <span>Movimientos</span>
+          </button>
+          <button type="button" id="${cfg.tabId}-subview-analytics" data-action="${cfg.subviewAction}" data-subview="analytics" data-active="false" aria-pressed="false"
+            class="min-h-9 py-1.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 data-[active=true]:bg-white dark:data-[active=true]:bg-slate-700 ${theme.activeSubviewClass} data-[active=true]:shadow-xs inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+            <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>
+            <span>Análisis</span>
+          </button>
+        </div>
+
+        <div id="${cfg.tabId}-panel-list" class="space-y-3.5 lg:space-y-4">
+          ${renderCategoryFilterStripHtml(cfg.filtersId)}
+          <div id="${cfg.listId}" class="space-y-4"></div>
+        </div>
+
+        <div id="${cfg.tabId}-panel-analytics" class="hidden space-y-4 lg:space-y-5"></div>
       </section>
     `;
   }
@@ -247,7 +285,6 @@ export class TransactionListView<C extends string, TItem extends TransactionReco
     const now = new Date();
     const currentMonthKey = toLocalMonthKey(now);
     const rate = MoneyService.parseDecimal(prefs.exchangeRateNioPerUsd);
-    const accountMap = new Map(ledger.accounts.map((acc) => [acc.id, acc]));
 
     byId(cfg.monthLabelId).textContent = formatMonthLabel(selectedMonthKey, false);
     updateReturnToCurrentMonthButton(cfg.todayBtnId, selectedMonthKey, currentMonthKey);
@@ -255,6 +292,26 @@ export class TransactionListView<C extends string, TItem extends TransactionReco
     const monthTotalNio = cfg.getMonthTotalNio(ledger, selectedMonthKey);
     byId(cfg.totalId).textContent = MoneyService.formatDisplay(monthTotalNio, prefs.displayCurrency, rate);
 
+    const isList = this.activeSubview === 'list';
+    setActiveAttr(byId(`${cfg.tabId}-subview-list`), isList, 'aria-pressed');
+    setActiveAttr(byId(`${cfg.tabId}-subview-analytics`), !isList, 'aria-pressed');
+    byId(`${cfg.tabId}-panel-list`).classList.toggle('hidden', !isList);
+    byId(`${cfg.tabId}-panel-analytics`).classList.toggle('hidden', isList);
+
+    if (!isList) {
+      // Lazy analytics rendering: only compute dashboard when user opens the Análisis subview
+      byId(`${cfg.tabId}-panel-analytics`).innerHTML = cfg.renderAnalyticsHtml({
+        ledger,
+        selectedMonthKey,
+        displayCurrency: prefs.displayCurrency,
+        rate,
+        showZeroCategories: this.showZeroCategories,
+        now,
+      });
+      return;
+    }
+
+    const accountMap = new Map(ledger.accounts.map((acc) => [acc.id, acc]));
     const monthItems = cfg.getMonthItems(ledger, selectedMonthKey, 'ALL');
     const countByCat = new Map<C, number>();
     for (const item of monthItems) {
@@ -321,6 +378,19 @@ export class TransactionListView<C extends string, TItem extends TransactionReco
   getActions(): Readonly<Record<string, ViewActionHandler>> {
     const cfg = this.config;
     return {
+      [cfg.subviewAction]: (el, ctx) => {
+        const nextSubview = el.dataset.subview;
+        if ((nextSubview === 'list' || nextSubview === 'analytics') && this.activeSubview !== nextSubview) {
+          this.activeSubview = nextSubview;
+          this.render(ctx);
+          renderIcons(byId(`view-${cfg.tabId}`));
+        }
+      },
+      [cfg.toggleZeroCategoriesAction]: (_el, ctx) => {
+        this.showZeroCategories = !this.showZeroCategories;
+        this.render(ctx);
+        renderIcons(byId(`${cfg.tabId}-panel-analytics`));
+      },
       [cfg.filterAction]: (el, ctx) => {
         const cat = el.dataset.category;
         if (cat === 'ALL' || cfg.catalog.isValid(cat)) {
@@ -359,5 +429,7 @@ export class TransactionListView<C extends string, TItem extends TransactionReco
 
   resetFilters(): void {
     this.selectedCategoryFilter = 'ALL';
+    this.activeSubview = 'list';
+    this.showZeroCategories = false;
   }
 }

@@ -1,4 +1,4 @@
-import type { ModalId } from '../../domain/enums';
+import type { ModalId } from '../enums';
 
 export interface FormModalShellOptions {
   readonly id: ModalId;

@@ -1,10 +1,10 @@
-import { AnalyticsService } from '../domain/analyticsService';
-import { toLocalMonthKey } from '../domain/dateUtils';
-import type { DevicePreferences, LedgerData } from '../domain/dtos';
-import { CurrencyCode, ThemeMode } from '../domain/enums';
-import { GoalService } from '../domain/goalService';
-import { MoneyService } from '../domain/money';
-import { syncAndroidStatusBarTheme } from '../native/androidBridge';
+import { AnalyticsService } from '../domain/analytics/analyticsService';
+import { GoalService } from '../domain/goals/goalService';
+import type { DevicePreferences, LedgerData } from '../domain/ledger/entities';
+import { MoneyService } from '../domain/money/money';
+import { toLocalMonthKey } from '../domain/shared/dateUtils';
+import { CurrencyCode, ThemeMode } from '../domain/shared/enums';
+import { syncAndroidStatusBarTheme } from '../infrastructure/native/androidBridge';
 import { setActiveAttr } from './dom';
 
 const THEME_CACHE_KEY = 'finanzameta_theme';

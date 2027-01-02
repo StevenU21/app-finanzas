@@ -1,5 +1,5 @@
-import { ModalId } from '../domain/enums';
 import { byId } from './dom';
+import { ModalId } from './enums';
 
 export type ModalPresentation = 'sheet' | 'dialog';
 

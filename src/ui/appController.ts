@@ -1,9 +1,10 @@
-import { toLocalMonthKey } from '../domain/dateUtils';
-import type { DevicePreferences, LedgerData, MonthKey } from '../domain/dtos';
-import { CurrencyCode, ModalId, TabId, ThemeMode } from '../domain/enums';
-import { PreferencesService } from '../domain/preferencesService';
-import type { LedgerRepository } from '../storage/ledgerRepository';
-import type { PreferencesRepository } from '../storage/preferencesRepository';
+import type { DevicePreferences, LedgerData } from '../domain/ledger/entities';
+import { PreferencesService } from '../domain/preferences/preferencesService';
+import { toLocalMonthKey, tryParseMonthKey } from '../domain/shared/dateUtils';
+import { CurrencyCode, ThemeMode } from '../domain/shared/enums';
+import type { MonthKey } from '../domain/shared/types';
+import type { LedgerRepository } from '../infrastructure/storage/ledgerRepository';
+import type { PreferencesRepository } from '../infrastructure/storage/preferencesRepository';
 import { ActionDispatcher } from './actionDispatcher';
 import { byId } from './dom';
 import {
@@ -11,6 +12,7 @@ import {
   scrollHorizontalStrip,
   toggleQuickDateField,
 } from './domInteractions';
+import { ModalId, TabId } from './enums';
 import { renderIcons } from './icons';
 import { ModalManager } from './modalManager';
 import { AccountModal } from './modals/accountModal';
@@ -28,7 +30,6 @@ import { renderAppShellHtml } from './templates/appShellTemplate';
 import { ToastManager } from './toast';
 import type { AppModal, AppView, AppViewContext } from './types';
 import { AccountsView } from './views/accountsView';
-import { AnalyticsView } from './views/analyticsView';
 import { ExpensesView } from './views/expensesView';
 import { GoalsView } from './views/goalsView';
 import { HomeView } from './views/homeView';
@@ -63,9 +64,8 @@ export class AppController {
       [TabId.RESUMEN]: new HomeView(),
       [TabId.INGRESOS]: new IncomesView(),
       [TabId.GASTOS]: new ExpensesView(),
-      [TabId.ANALISIS]: new AnalyticsView(),
-      [TabId.METAS]: new GoalsView(),
       [TabId.CUENTAS]: new AccountsView(),
+      [TabId.METAS]: new GoalsView(),
       [TabId.CONFIGURACION]: new SettingsView(),
     };
 
@@ -208,6 +208,12 @@ export class AppController {
         }
       },
       'reset-month-today': () => this.store.resetSelectedMonthToToday(),
+      'select-analytics-month': (el) => {
+        const monthKey = tryParseMonthKey(el.dataset.month);
+        if (monthKey) {
+          this.store.selectMonth(monthKey);
+        }
+      },
       'scroll-strip': (el) => scrollHorizontalStrip(el),
       'toggle-quick-date': (el) => toggleQuickDateField(el),
       'set-currency': (el) => {

@@ -1,14 +1,15 @@
-import { AccountService } from '../../domain/accountService';
+import { GoalService } from '../../domain/goals/goalService';
+import { ExchangeRateService } from '../../domain/money/exchangeRate';
+import { MoneyService } from '../../domain/money/money';
 import {
   formatQuickDateChipLabel,
   fromDateTimeLocalInputValue,
   toDateTimeLocalInputValue,
-} from '../../domain/dateUtils';
-import { CurrencyCode, ModalId } from '../../domain/enums';
-import { GoalService } from '../../domain/goalService';
-import { MoneyService } from '../../domain/money';
+} from '../../domain/shared/dateUtils';
+import { CurrencyCode } from '../../domain/shared/enums';
 import { renderAccountChipsHtml } from '../accountPicker';
 import { byId, escapeHtml } from '../dom';
+import { ModalId } from '../enums';
 import { renderIcons } from '../icons';
 import { renderFormModalShellHtml, renderQuickDateFieldHtml } from '../templates/uiChrome';
 import type { AppModal, AppViewContext, ViewActionHandler } from '../types';
@@ -251,7 +252,7 @@ export class GoalContributeModal implements AppModal {
     )}`;
 
     const totals = GoalService.getGoalNativeTotals(goal);
-    const remainingInAccount = AccountService.convertTransferAmount(
+    const remainingInAccount = ExchangeRateService.convertAmount(
       totals.remainingNative,
       goal.currency,
       account.currency,
@@ -265,7 +266,7 @@ export class GoalContributeModal implements AppModal {
 
     const presets: ContributePresetVm[] = [];
     if (totals.monthlyNative.greaterThan(0) && totals.monthlyNative.lessThan(totals.remainingNative)) {
-      const monthlyInAccount = AccountService.convertTransferAmount(
+      const monthlyInAccount = ExchangeRateService.convertAmount(
         totals.monthlyNative,
         goal.currency,
         account.currency,

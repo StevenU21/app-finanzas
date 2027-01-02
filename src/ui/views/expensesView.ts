@@ -1,10 +1,15 @@
-import { AnalyticsService } from '../../domain/analyticsService';
-import { EXPENSE_CATEGORY_CATALOG } from '../../domain/categories';
-import type { DailyExpenseItem } from '../../domain/dtos';
-import { ExpenseCategory, ModalId, TabId } from '../../domain/enums';
-import { ExpenseService } from '../../domain/expenseService';
-import { ok } from '../../domain/result';
+import { AnalyticsService } from '../../domain/analytics/analyticsService';
+import type { DailyExpenseItem } from '../../domain/ledger/entities';
+import { ExpenseCategory } from '../../domain/shared/enums';
+import { ok } from '../../domain/shared/result';
+import { EXPENSE_CATEGORY_CATALOG } from '../../domain/transactions/categories';
+import { ExpenseService } from '../../domain/transactions/expenseService';
 import { EXPENSE_CATEGORY_STYLES } from '../categoryStyles';
+import { byId } from '../dom';
+import { ModalId, TabId } from '../enums';
+import { renderIcons } from '../icons';
+import { renderExpenseAnalyticsDashboardHtml } from '../presenters/analyticsDashboard';
+import type { ViewActionHandler } from '../types';
 import {
   renderTransactionFilterPillsHtml,
   renderTransactionsListHtml,
@@ -51,6 +56,8 @@ export function renderDailyExpensesListHtml(
 }
 
 export class ExpensesView extends TransactionListView<ExpenseCategory, DailyExpenseItem> {
+  private expenseChartMode: 'daily' | 'combined' = 'daily';
+
   constructor() {
     super({
       tabId: TabId.GASTOS,
@@ -69,15 +76,47 @@ export class ExpensesView extends TransactionListView<ExpenseCategory, DailyExpe
       deletedToast: 'Gasto eliminado',
       filterAction: 'filter-daily-category',
       deleteAction: 'delete-daily-expense',
+      subviewAction: 'set-expense-subview',
+      toggleZeroCategoriesAction: 'toggle-expense-zero-categories',
       catalog: EXPENSE_CATEGORY_CATALOG,
       styles: EXPENSE_CATEGORY_STYLES,
-      getMonthItems: (state, monthKey, filter) =>
-        AnalyticsService.getDailyExpensesForMonth(state.dailyExpenses, monthKey, filter),
-      getMonthTotalNio: (state, monthKey) =>
-        AnalyticsService.calculateMonthDailyTotalNio(state.dailyExpenses, monthKey),
-      findItemById: (state, id) => state.dailyExpenses.find((item) => item.id === id),
-      deleteItem: (state, id) => ok(ExpenseService.deleteDailyExpense(state, id)),
-      restoreItem: (state, item) => ExpenseService.restoreDailyExpense(state, item),
+      getMonthItems: (ledger, monthKey, filter) =>
+        AnalyticsService.getDailyExpensesForMonth(ledger.dailyExpenses, monthKey, filter),
+      getMonthTotalNio: (ledger, monthKey) =>
+        AnalyticsService.calculateMonthDailyTotalNio(ledger.dailyExpenses, monthKey),
+      findItemById: (ledger, id) => ledger.dailyExpenses.find((item) => item.id === id),
+      deleteItem: (ledger, id) => ok(ExpenseService.deleteDailyExpense(ledger, id)),
+      restoreItem: (ledger, item) => ExpenseService.restoreDailyExpense(ledger, item),
+      renderAnalyticsHtml: ({ ledger, selectedMonthKey, displayCurrency, rate, showZeroCategories, now }) => {
+        const dashboard = AnalyticsService.calculateMonthDashboard(ledger, selectedMonthKey, now);
+        return renderExpenseAnalyticsDashboardHtml(
+          dashboard,
+          displayCurrency,
+          rate,
+          this.expenseChartMode,
+          showZeroCategories,
+          'toggle-expense-zero-categories',
+        );
+      },
     });
+  }
+
+  override getActions(): Readonly<Record<string, ViewActionHandler>> {
+    return {
+      ...super.getActions(),
+      'set-analytics-chart-mode': (el, ctx) => {
+        const mode = el.dataset.mode;
+        if (mode === 'daily' || mode === 'combined') {
+          this.expenseChartMode = mode;
+          this.render(ctx);
+          renderIcons(byId(`${TabId.GASTOS}-panel-analytics`));
+        }
+      },
+    };
+  }
+
+  override resetFilters(): void {
+    super.resetFilters();
+    this.expenseChartMode = 'daily';
   }
 }

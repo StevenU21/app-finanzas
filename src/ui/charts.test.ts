@@ -1,15 +1,15 @@
 import Decimal from 'decimal.js';
 import { describe, expect, it } from 'vitest';
-import { tryParseMonthKey } from '../domain/dateUtils';
 import type {
   CategoryBreakdownItem,
   IncomeCategoryBreakdownItem,
-  MonthKey,
   MonthlyComparisonPoint,
   MonthlyIncomeComparisonPoint,
-} from '../domain/dtos';
-import { CurrencyCode, ExpenseCategory, IncomeCategory } from '../domain/enums';
-import { MoneyService } from '../domain/money';
+} from '../domain/analytics/readModels';
+import { MoneyService } from '../domain/money/money';
+import { tryParseMonthKey } from '../domain/shared/dateUtils';
+import { CurrencyCode, ExpenseCategory, IncomeCategory } from '../domain/shared/enums';
+import type { MonthKey } from '../domain/shared/types';
 import { EXPENSE_CATEGORY_STYLES, INCOME_CATEGORY_STYLES } from './categoryStyles';
 import {
   buildCategoryDonutSvg,

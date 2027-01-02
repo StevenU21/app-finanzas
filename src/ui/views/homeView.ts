@@ -1,10 +1,11 @@
-import { AnalyticsService } from '../../domain/analyticsService';
-import { formatMonthLabel, formatShortDateTime, toLocalMonthKey } from '../../domain/dateUtils';
-import { TabId } from '../../domain/enums';
-import { MoneyService } from '../../domain/money';
+import { AnalyticsService } from '../../domain/analytics/analyticsService';
+import { MoneyService } from '../../domain/money/money';
+import { formatMonthLabel, formatShortDateTime, toLocalMonthKey } from '../../domain/shared/dateUtils';
 import { renderHomeAccountsPreviewHtml } from '../accountPicker';
 import { EXPENSE_CATEGORY_STYLES, INCOME_CATEGORY_STYLES } from '../categoryStyles';
 import { byId, escapeHtml } from '../dom';
+import { TabId } from '../enums';
+import { computeAllocationBarWidths } from '../presenters/allocationBar';
 import type { AppView, AppViewContext } from '../types';
 
 export type HomeRecentActivityRowVm =
@@ -254,8 +255,13 @@ export class HomeView implements AppView {
     byId('summary-daily-pct').textContent = `${summary.dailyPct}%`;
     byId('summary-goals-pct').textContent = `${summary.goalsPct}%`;
 
-    byId('bar-daily').style.width = `${summary.barDailyWidth}%`;
-    byId('bar-goals').style.width = `${summary.barGoalsWidth}%`;
+    const { dailyWidth, goalsWidth } = computeAllocationBarWidths(
+      summary.totalDailyExpensesNio,
+      summary.totalGoalContributionsNio,
+      summary.totalIncomeNio,
+    );
+    byId('bar-daily').style.width = `${dailyWidth}%`;
+    byId('bar-goals').style.width = `${goalsWidth}%`;
 
     const activeBalances = ctx.getActiveAccountBalances();
     const accountsPreviewEl = document.getElementById('home-accounts-preview');

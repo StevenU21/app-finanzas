@@ -1,7 +1,7 @@
 import './styles/main.css';
-import { initAndroidBridge } from './native/androidBridge';
-import { LedgerRepository } from './storage/ledgerRepository';
-import { PreferencesRepository } from './storage/preferencesRepository';
+import { initAndroidBridge } from './infrastructure/native/androidBridge';
+import { LedgerRepository } from './infrastructure/storage/ledgerRepository';
+import { PreferencesRepository } from './infrastructure/storage/preferencesRepository';
 import { AppController } from './ui/appController';
 
 async function bootstrap(): Promise<void> {

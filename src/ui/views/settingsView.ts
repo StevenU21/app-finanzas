@@ -1,9 +1,13 @@
-import { BackupService, type BackupPreview, type StateSummaryCounts } from '../../domain/backupService';
-import { formatShortDateTime, toIsoTimestamp } from '../../domain/dateUtils';
-import type { BackupBundle } from '../../domain/dtos';
-import { ModalId, TabId } from '../../domain/enums';
-import { copyTextToClipboard, exportBackupFile } from '../../native/backupBridge';
+import type { BackupBundle } from '../../domain/ledger/entities';
+import { formatShortDateTime, toIsoTimestamp } from '../../domain/shared/dateUtils';
+import { copyTextToClipboard, exportBackupFile } from '../../infrastructure/native/backupBridge';
+import {
+  BackupCodec,
+  type BackupPreview,
+  type StateSummaryCounts,
+} from '../../infrastructure/storage/backupCodec';
 import { byId, escapeHtml } from '../dom';
+import { ModalId, TabId } from '../enums';
 import { renderIcons } from '../icons';
 import type { AppView, AppViewContext, ViewActionHandler } from '../types';
 
@@ -290,7 +294,7 @@ export class SettingsView implements AppView {
   render(ctx: AppViewContext): void {
     const backupSummaryEl = document.getElementById('backup-current-summary');
     if (backupSummaryEl) {
-      const counts = BackupService.buildStateSummaryCounts(ctx.getLedger());
+      const counts = BackupCodec.buildStateSummaryCounts(ctx.getLedger());
       backupSummaryEl.innerHTML = renderBackupCurrentSummaryHtml(counts);
     }
   }
@@ -321,9 +325,9 @@ export class SettingsView implements AppView {
   private async handleExportBackup(ctx: AppViewContext): Promise<void> {
     ctx.flushPendingSave();
     try {
-      const filename = BackupService.buildBackupFilename(new Date());
+      const filename = BackupCodec.buildBackupFilename(new Date());
       const prefs = ctx.getPreferences();
-      const json = BackupService.serializeBackup(ctx.getLedger(), {
+      const json = BackupCodec.serializeBackup(ctx.getLedger(), {
         displayCurrency: prefs.displayCurrency,
         exchangeRateNioPerUsd: prefs.exchangeRateNioPerUsd,
       });
@@ -337,7 +341,7 @@ export class SettingsView implements AppView {
   private async handleCopyBackup(ctx: AppViewContext): Promise<void> {
     ctx.flushPendingSave();
     const prefs = ctx.getPreferences();
-    const json = BackupService.serializeBackup(ctx.getLedger(), {
+    const json = BackupCodec.serializeBackup(ctx.getLedger(), {
       displayCurrency: prefs.displayCurrency,
       exchangeRateNioPerUsd: prefs.exchangeRateNioPerUsd,
     });
@@ -346,7 +350,7 @@ export class SettingsView implements AppView {
   }
 
   private processImportCandidate(rawJson: string, sourceName: string): void {
-    const result = BackupService.parseAndValidateBackup(rawJson);
+    const result = BackupCodec.parseAndValidateBackup(rawJson);
     if (!result.ok) {
       this.showImportError(result.error);
       return;

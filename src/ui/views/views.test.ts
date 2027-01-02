@@ -1,13 +1,20 @@
 import Decimal from 'decimal.js';
 import { describe, expect, it } from 'vitest';
-import { tryParseMonthKey } from '../../domain/dateUtils';
-import type { MonthDashboardData, MonthKey } from '../../domain/dtos';
-import { AccountType, CurrencyCode, ExpenseCategory, IncomeCategory } from '../../domain/enums';
-import { MoneyService } from '../../domain/money';
+import type { MonthDashboardData } from '../../domain/analytics/readModels';
+import { GoalService } from '../../domain/goals/goalService';
+import { MoneyService } from '../../domain/money/money';
+import { tryParseMonthKey } from '../../domain/shared/dateUtils';
+import { AccountType, CurrencyCode, ExpenseCategory, IncomeCategory } from '../../domain/shared/enums';
+import type { IsoTimestampString, MonthKey } from '../../domain/shared/types';
 import { renderAccountChipsHtml, renderAccountsStripHtml, renderHomeAccountsPreviewHtml } from '../accountPicker';
 import { resolveOptionalDetail } from '../dom';
+import { computeAllocationBarWidths } from '../presenters/allocationBar';
+import {
+  renderExpenseAnalyticsDashboardHtml,
+  renderIncomeAnalyticsDashboardHtml,
+} from '../presenters/analyticsDashboard';
+import { formatGoalTimeline } from '../presenters/goalPresenter';
 import { renderTransfersHistoryHtml } from './accountsView';
-import { renderExpenseAnalyticsDashboardHtml } from './analyticsView';
 import { renderDailyExpensesListHtml, renderExpenseCategoryPickerGridHtml } from './expensesView';
 import { renderContributePresetsHtml, renderGoalsListHtml } from './goalsView';
 import { renderHomeRecentActivityHtml } from './homeView';
@@ -110,7 +117,30 @@ describe('Pure View Renderers', () => {
     );
     expect(html).toContain('Mes futuro');
     expect(html).toContain('+20% (al día 10)');
+    expect(html).toContain('data-action="toggle-expense-zero-categories"');
+    expect(html).toContain('Sin abonos');
     expect(html).not.toContain('Fijos');
+
+    const incHtml = renderIncomeAnalyticsDashboardHtml(
+      {
+        selectedMonthKey: mk('2026-12'),
+        monthLabel: 'Diciembre 2026',
+        totalNio: nio('5000'),
+        transactionCount: 1,
+        averagePerMovementNio: nio('5000'),
+        comparisonCutoffDay: null,
+        vsPreviousMonthPct: null,
+        topCategory: null,
+        categories: [],
+        monthlySeries: [],
+        monthlyHistoryTable: [],
+      },
+      CurrencyCode.NIO,
+      new Decimal('36.6243'),
+      false,
+    );
+    expect(incHtml).toContain('data-action="toggle-income-zero-categories"');
+    expect(incHtml).toContain('Sin mes ant.');
   });
 
   it('renders unified backup summary counts cleanly', () => {
@@ -131,7 +161,7 @@ describe('Pure View Renderers', () => {
   });
 
   it('renders account strip and account picker chips escaping names and showing native currencies', () => {
-    const nowIso = '2027-01-01T12:00:00.000Z' as import('../../domain/dtos').IsoTimestampString;
+    const nowIso = '2027-01-01T12:00:00.000Z' as IsoTimestampString;
     const balances = [
       {
         account: {
@@ -305,5 +335,34 @@ describe('Pure View Renderers', () => {
     expect(goalRead).toContain('data-action="start-edit-goal-monthly"');
     expect(goalRead).toContain('Ref.: C$ 3,000/mes');
     expect(goalRead).not.toContain('<input');
+  });
+
+  it('formats GoalTimeline labels and computes clamped stacked bar widths inside UI presenters', () => {
+    const jan31 = new Date(2026, 0, 31);
+    expect(formatGoalTimeline(GoalService.calculateGoalTime('2000', '2000', '0', jan31))).toEqual({
+      label: '1 mes',
+      dateLabel: 'Feb 2026',
+    });
+    expect(formatGoalTimeline(GoalService.calculateGoalTime('1000', '0', '200', jan31))).toEqual({
+      label: 'A tu ritmo',
+      dateLabel: 'Abonos libres',
+    });
+    expect(formatGoalTimeline(GoalService.calculateGoalTime('1000', '100', '1000', jan31))).toEqual({
+      label: '¡Completada!',
+      dateLabel: 'Lista para comprar',
+    });
+
+    const normalBar = computeAllocationBarWidths(nio('600'), nio('200'), nio('1000'));
+    expect(normalBar).toEqual({ dailyWidth: 60, goalsWidth: 20 });
+
+    const exceededBar = computeAllocationBarWidths(nio('800'), nio('500'), nio('1000'));
+    expect(exceededBar.dailyWidth).toBe(80);
+    expect(exceededBar.goalsWidth).toBe(20);
+    expect(exceededBar.dailyWidth + exceededBar.goalsWidth).toBeLessThanOrEqual(100);
+
+    expect(computeAllocationBarWidths(nio('500'), nio('100'), nio('0'))).toEqual({
+      dailyWidth: 0,
+      goalsWidth: 0,
+    });
   });
 });

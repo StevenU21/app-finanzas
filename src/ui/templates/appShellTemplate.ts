@@ -1,4 +1,4 @@
-import { TabId } from '../../domain/enums';
+import { TabId } from '../enums';
 import { PRIMARY_TABS, SECONDARY_TABS, type TabSpec } from '../navigationManager';
 
 const DESKTOP_NAV_BTN_CLASS =

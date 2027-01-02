@@ -2,13 +2,12 @@ import Decimal from 'decimal.js';
 import type {
   CategoryBreakdownItem,
   IncomeCategoryBreakdownItem,
-  MonthKey,
   MonthlyComparisonPoint,
   MonthlyIncomeComparisonPoint,
-  NioDecimalString,
-} from '../domain/dtos';
-import { CurrencyCode } from '../domain/enums';
-import { MoneyService } from '../domain/money';
+} from '../domain/analytics/readModels';
+import { MoneyService } from '../domain/money/money';
+import { CurrencyCode } from '../domain/shared/enums';
+import type { MonthKey, NioDecimalString } from '../domain/shared/types';
 import { EXPENSE_CATEGORY_STYLES, INCOME_CATEGORY_STYLES } from './categoryStyles';
 import { escapeHtml } from './dom';
 
