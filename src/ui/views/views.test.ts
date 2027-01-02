@@ -2,8 +2,9 @@ import Decimal from 'decimal.js';
 import { describe, expect, it } from 'vitest';
 import { tryParseMonthKey } from '../../domain/dateUtils';
 import type { MonthDashboardData, MonthKey } from '../../domain/dtos';
-import { CurrencyCode, ExpenseCategory, IncomeCategory } from '../../domain/enums';
+import { AccountType, CurrencyCode, ExpenseCategory, IncomeCategory } from '../../domain/enums';
 import { MoneyService } from '../../domain/money';
+import { renderAccountChipsHtml, renderAccountsStripHtml } from '../accountPicker';
 import { resolveOptionalDetail } from '../dom';
 import { renderExpenseAnalyticsDashboardHtml } from './analyticsView';
 import { renderDailyExpensesListHtml, renderExpenseCategoryPickerGridHtml } from './expensesView';
@@ -28,16 +29,27 @@ describe('Pure View Renderers', () => {
           kind: 'expense',
           title: '<script>alert("xss")</script>',
           categoryLabel: 'Alimentación',
+          accountName: 'Efectivo',
           categoryIcon: 'utensils',
           badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
           formattedAmount: 'C$ 100',
           formattedDate: '10 Nov · 12:00',
+        },
+        {
+          kind: 'transfer',
+          id: 'trf-1',
+          title: 'Efectivo → Banpro',
+          subtitle: 'Traslado · Cajero',
+          formattedAmount: 'C$ 300',
+          formattedDate: '10 Nov · 13:00',
         },
       ],
       'Noviembre 2026',
     );
     expect(activityHtml).not.toContain('<script>');
     expect(activityHtml).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+    expect(activityHtml).toContain('Efectivo → Banpro');
+    expect(activityHtml).toContain('data-action="delete-transfer"');
 
     const goalsHtml = renderGoalsListHtml([
       {
@@ -103,15 +115,66 @@ describe('Pure View Renderers', () => {
 
   it('renders unified backup summary counts cleanly', () => {
     const html = renderBackupCurrentSummaryHtml({
+      accounts: 2,
+      transfers: 3,
       incomes: 5,
       expenses: 12,
       goals: 1,
       totalContributions: 4,
     });
+    expect(html).toContain('Cuentas:');
+    expect(html).toContain('Traslados:');
     expect(html).toContain('Ingresos:');
     expect(html).toContain('Gastos:');
     expect(html).toContain('>12<');
     expect(html).toContain('>4<');
+  });
+
+  it('renders account strip and account picker chips escaping names and showing native currencies', () => {
+    const nowIso = '2027-01-01T12:00:00.000Z' as import('../../domain/dtos').IsoTimestampString;
+    const balances = [
+      {
+        account: {
+          id: 'acc-1',
+          name: 'Banpro <C$>',
+          type: AccountType.BANK,
+          currency: CurrencyCode.NIO,
+          initialBalanceNative: '5000.0000',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+        balanceNative: '5000.0000',
+        balanceNio: nio('5000'),
+        effectiveRate: '36.6243',
+        hasTransactions: false,
+      },
+      {
+        account: {
+          id: 'acc-2',
+          name: 'Lafise $',
+          type: AccountType.BANK,
+          currency: CurrencyCode.USD,
+          initialBalanceNative: '100.0000',
+          exchangeRateNioPerUsd: '37.1',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+        balanceNative: '100.0000',
+        balanceNio: nio('3710'),
+        effectiveRate: '37.1',
+        hasTransactions: false,
+      },
+    ];
+
+    const strip = renderAccountsStripHtml(balances);
+    expect(strip).toContain('Banpro &lt;C$&gt;');
+    expect(strip).toContain('C$ 5,000');
+    expect(strip).toContain('$ 100');
+    expect(strip).toContain('Tasa 37.1');
+
+    const chips = renderAccountChipsHtml(balances, 'acc-2', 'pick-expense-account', 'rose', 'acc-1');
+    expect(chips).toContain('aria-pressed="true"');
+    expect(chips).toContain('disabled');
   });
 
   it('resolves optional transaction notes using category label as fallback', () => {

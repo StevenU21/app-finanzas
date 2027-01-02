@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { AccountService } from './accountService';
 import { MONTH_NAMES_SHORT, toIsoTimestamp } from './dateUtils';
 import type {
   AddGoalContributionDto,
@@ -10,12 +11,18 @@ import type {
   IsoTimestampString,
   NioDecimalString,
 } from './dtos';
+import { CurrencyCode } from './enums';
 import { MoneyService } from './money';
 import { createDomainId, fail, formatOriginDecimal, ok, type DomainResult } from './result';
+
+const ZERO = new Decimal(0);
 
 export interface AddContributionResult {
   readonly state: BudgetState;
   readonly goalName: string;
+  readonly accountName: string;
+  readonly accountCurrency: CurrencyCode;
+  readonly deductedNative: string;
   readonly addedNio: NioDecimalString;
   readonly completed: boolean;
   readonly wasCapped: boolean;
@@ -25,7 +32,7 @@ export const GoalService = {
   calculateGoalTime(
     targetNio: NioDecimalString,
     monthlyNio: NioDecimalString,
-    savedNio: NioDecimalString = MoneyService.toBaseNioString(new Decimal(0)),
+    savedNio: NioDecimalString = MoneyService.toBaseNioString(ZERO),
     now: Date = new Date(),
   ): GoalTimeline {
     const target = MoneyService.toNonNegativeDecimal(targetNio);
@@ -99,8 +106,8 @@ export const GoalService = {
       const bSaved = MoneyService.toNonNegativeDecimal(b.savedNio);
       const bTarget = MoneyService.toNonNegativeDecimal(b.targetNio);
 
-      const aPct = aTarget.greaterThan(0) ? aSaved.div(aTarget) : new Decimal(0);
-      const bPct = bTarget.greaterThan(0) ? bSaved.div(bTarget) : new Decimal(0);
+      const aPct = aTarget.greaterThan(0) ? aSaved.div(aTarget) : ZERO;
+      const bPct = bTarget.greaterThan(0) ? bSaved.div(bTarget) : ZERO;
       if (!aPct.equals(bPct)) {
         return bPct.comparedTo(aPct);
       }
@@ -128,7 +135,7 @@ export const GoalService = {
     }
 
     const monthlyRaw = dto.monthlyDisplay.trim();
-    let monthlyDisplay = new Decimal(0);
+    let monthlyDisplay = ZERO;
     if (monthlyRaw !== '') {
       const parsedMonthly = MoneyService.tryParseNonNegative(monthlyRaw);
       if (!parsedMonthly) {
@@ -219,14 +226,20 @@ export const GoalService = {
       return fail('Esta meta ya fue completada.');
     }
 
-    const parsedDisplayAmount = MoneyService.tryParseNonNegative(dto.amountDisplay);
-    if (!parsedDisplayAmount || parsedDisplayAmount.lessThanOrEqualTo(0)) {
+    const parsedNativeAmount = MoneyService.tryParseNonNegative(dto.amountDisplay);
+    if (!parsedNativeAmount || parsedNativeAmount.lessThanOrEqualTo(0)) {
       return fail('Ingresa un monto mayor que cero para abonar.');
     }
 
-    const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+    const accRes = AccountService.resolveActiveAccount(state, dto.accountId);
+    if (!accRes.ok) {
+      return accRes;
+    }
+    const account = accRes.value;
+    const effectiveRateStr = AccountService.getEffectiveRateString(account, state);
+    const effectiveRate = MoneyService.parseDecimal(effectiveRateStr);
     const requestedNioDec = MoneyService.parseDecimal(
-      MoneyService.toBaseNio(parsedDisplayAmount, state.displayCurrency, rate),
+      MoneyService.toBaseNio(parsedNativeAmount, account.currency, effectiveRate),
     );
     if (requestedNioDec.lessThanOrEqualTo(0)) {
       return fail('Ingresa un monto mayor que cero para abonar.');
@@ -235,23 +248,33 @@ export const GoalService = {
     const remaining = target.minus(saved);
     const wasCapped = requestedNioDec.greaterThan(remaining);
     const added = Decimal.min(remaining, requestedNioDec);
+    const deductedNative = wasCapped
+      ? MoneyService.fromBaseNio(added, account.currency, effectiveRate)
+      : parsedNativeAmount;
+
+    const available = AccountService.getAccountBalanceNative(state, account.id) ?? ZERO;
+    if (deductedNative.greaterThan(available)) {
+      return fail(
+        `Fondos insuficientes en "${account.name}". Disponible: ${MoneyService.formatNative(available, account.currency)}.`,
+      );
+    }
+
     const nextSaved = saved.plus(added);
     const completed = nextSaved.greaterThanOrEqualTo(target);
 
     const addedNio = MoneyService.toBaseNioString(added);
     const nextSavedNio = MoneyService.toBaseNioString(nextSaved);
-    const appliedDisplayAmount = wasCapped
-      ? MoneyService.fromBaseNio(addedNio, state.displayCurrency, rate)
-      : parsedDisplayAmount;
     const trimmedNote = dto.note?.trim() ?? '';
 
     const contribution: GoalContribution = {
       id: createDomainId('contrib'),
+      accountId: account.id,
+      accountAmount: deductedNative.toFixed(4),
       amountNio: addedNio,
       ...(trimmedNote ? { note: trimmedNote } : {}),
-      originalCurrency: state.displayCurrency,
-      originalAmount: formatOriginDecimal(appliedDisplayAmount),
-      recordedExchangeRate: state.exchangeRateNioPerUsd,
+      originalCurrency: account.currency,
+      originalAmount: formatOriginDecimal(deductedNative),
+      recordedExchangeRate: effectiveRateStr,
       createdAt: dto.occurredAtIso,
     };
 
@@ -273,6 +296,9 @@ export const GoalService = {
     return ok({
       state: nextState,
       goalName: targetGoal.name,
+      accountName: account.name,
+      accountCurrency: account.currency,
+      deductedNative: deductedNative.toFixed(4),
       addedNio,
       completed,
       wasCapped,

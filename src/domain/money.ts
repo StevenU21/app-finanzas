@@ -133,6 +133,34 @@ export const MoneyService = {
     return `${symbol} ${formatExactDecimalString(converted, DISPLAY_DECIMALS)}`;
   },
 
+  formatNative(amount: string | Decimal, currency: CurrencyCode, compact = false): string {
+    const val = amount instanceof Decimal ? amount : this.parseDecimal(amount);
+    const symbol = this.getCurrencySymbol(currency);
+
+    if (compact && val.abs().greaterThanOrEqualTo(100000)) {
+      const sign = val.isNegative() ? '-' : '';
+      const compactVal = val.abs().div(1000).toDecimalPlaces(1, Decimal.ROUND_HALF_UP).toFixed(1);
+      return `${symbol} ${sign}${compactVal}k`;
+    }
+
+    return `${symbol} ${formatExactDecimalString(val, DISPLAY_DECIMALS)}`;
+  },
+
+  formatNativeInputValue(amount: string | Decimal): string {
+    const val = amount instanceof Decimal ? amount : this.parseDecimal(amount);
+    if (val.isZero()) {
+      return '';
+    }
+    const rounded = val.toDecimalPlaces(DISPLAY_DECIMALS, Decimal.ROUND_HALF_UP);
+    if (rounded.isZero()) {
+      return '';
+    }
+    const fixed = rounded.toFixed(DISPLAY_DECIMALS);
+    const [intPart = '0', fracPart = ''] = fixed.split('.');
+    const trimmedFrac = fracPart.replace(/0+$/, '');
+    return trimmedFrac.length > 0 ? `${intPart}.${trimmedFrac}` : intPart;
+  },
+
   formatInputValue(baseNio: string | Decimal, currency: CurrencyCode, rateNioPerUsd: Decimal): string {
     const converted = this.fromBaseNio(baseNio, currency, rateNioPerUsd);
     if (converted.isZero()) {

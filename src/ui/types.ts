@@ -7,6 +7,8 @@ export interface AppViewContext {
   setSelectedMonthKey(monthKey: MonthKey): void;
   shiftSelectedMonth(delta: number): void;
   resetSelectedMonthToToday(): void;
+  getPreferredAccountId(): string;
+  setPreferredAccountId(accountId: string): void;
   commitState(nextState: BudgetState): void;
   commitInlineState(nextState: BudgetState): void;
   commitImportedState(nextState: BudgetState): void;

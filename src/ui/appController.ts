@@ -1,3 +1,4 @@
+import { AccountService } from '../domain/accountService';
 import { AnalyticsService } from '../domain/analyticsService';
 import { BudgetSummaryService } from '../domain/budgetSummaryService';
 import { shiftMonthKey, toLocalMonthKey } from '../domain/dateUtils';
@@ -35,6 +36,7 @@ export class AppController {
   private state: BudgetState;
   private selectedMonthKey: MonthKey = toLocalMonthKey(new Date());
   private lastKnownCurrentMonthKey: MonthKey = toLocalMonthKey(new Date());
+  private preferredAccountId = '';
   private dirtyViews = new Set<TabId>(TAB_ORDER);
   private debouncedSaveTimer: number | undefined;
   private pendingDebouncedLedger: LedgerData | null = null;
@@ -88,6 +90,17 @@ export class AppController {
         this.selectedMonthKey = toLocalMonthKey(new Date());
         this.markViewsDirty([TabId.INGRESOS, TabId.GASTOS, TabId.ANALISIS]);
         this.renderActiveView();
+      },
+      getPreferredAccountId: () => {
+        const res = AccountService.resolveActiveAccount(this.state, this.preferredAccountId || undefined);
+        if (res.ok) {
+          this.preferredAccountId = res.value.id;
+          return res.value.id;
+        }
+        return AccountService.getDefaultActiveAccount(this.state)?.id ?? '';
+      },
+      setPreferredAccountId: (accountId: string) => {
+        this.preferredAccountId = accountId;
       },
       commitState: (nextState: BudgetState) => this.persistLedger(nextState),
       commitInlineState: (nextState: BudgetState) => this.scheduleDebouncedLedgerSave(nextState),

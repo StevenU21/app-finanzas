@@ -1,3 +1,4 @@
+import { AccountService } from '../../domain/accountService';
 import { AnalyticsService } from '../../domain/analyticsService';
 import {
   formatDateGroupLabel,
@@ -9,7 +10,7 @@ import {
   toDateTimeLocalInputValue,
   toLocalMonthKey,
 } from '../../domain/dateUtils';
-import { IncomeCategory, ModalId, TabId } from '../../domain/enums';
+import { CurrencyCode, IncomeCategory, ModalId, TabId } from '../../domain/enums';
 import {
   INCOME_CATEGORIES,
   INCOME_CATEGORY_META_MAP,
@@ -17,6 +18,7 @@ import {
 } from '../../domain/incomeCategories';
 import { IncomeService } from '../../domain/incomeService';
 import { MoneyService } from '../../domain/money';
+import { renderAccountChipsHtml } from '../accountPicker';
 import { INCOME_CATEGORY_STYLES } from '../categoryStyles';
 import {
   byId,
@@ -39,6 +41,7 @@ export interface VariableIncomeRowVm {
   readonly id: string;
   readonly detail: string;
   readonly categoryLabel: string;
+  readonly accountName?: string;
   readonly categoryIcon: string;
   readonly badgeClass: string;
   readonly formattedAmount: string;
@@ -121,7 +124,7 @@ export function renderVariableIncomesListHtml(
                       </div>
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(item.detail)}</p>
-                        <p class="text-xs text-slate-400 truncate">${escapeHtml(item.categoryLabel)} · ${escapeHtml(item.formattedDate)}</p>
+                        <p class="text-xs text-slate-400 truncate">${escapeHtml(item.categoryLabel)}${item.accountName ? ` · ${escapeHtml(item.accountName)}` : ''} · ${escapeHtml(item.formattedDate)}</p>
                       </div>
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
@@ -166,6 +169,7 @@ export class IncomesView implements AppView {
   readonly tabId = TabId.INGRESOS;
   private selectedCategoryFilter: IncomeCategory | 'ALL' = 'ALL';
   private selectedFormCategory: IncomeCategory = IncomeCategory.SALARIO;
+  private selectedAccountId = '';
 
   bindEvents(ctx: AppViewContext): void {
     const occurredAtInput = byId<HTMLInputElement>('variable-income-occurred-at');
@@ -179,12 +183,14 @@ export class IncomesView implements AppView {
     occurredAtInput.addEventListener('change', syncDateChipLabel);
 
     ctx.registerModalBeforeOpen(ModalId.ADD_VARIABLE_INCOME, () => {
+      this.selectedAccountId = ctx.getPreferredAccountId();
       occurredAtInput.value = toDateTimeLocalInputValue(new Date());
       document.getElementById('variable-income-date-field')?.classList.add('hidden');
       document.getElementById('btn-variable-income-date-chip')?.setAttribute('aria-expanded', 'false');
       syncDateChipLabel();
       this.syncDetailPlaceholder();
       this.renderCategoryPicker();
+      this.renderAccountPicker(ctx);
       renderIcons();
     });
 
@@ -200,6 +206,7 @@ export class IncomesView implements AppView {
       );
       const occurredAtIso = fromDateTimeLocalInputValue(occurredAtInput.value);
       const result = IncomeService.addVariableIncome(ctx.getState(), {
+        accountId: this.selectedAccountId,
         detail,
         amountDisplay: amountInput.value,
         category: this.selectedFormCategory,
@@ -211,6 +218,7 @@ export class IncomesView implements AppView {
         return;
       }
 
+      ctx.setPreferredAccountId(this.selectedAccountId);
       ctx.setSelectedMonthKey(isoToLocalMonthKey(occurredAtIso) ?? toLocalMonthKey(new Date()));
       varIncomeForm.reset();
 
@@ -229,6 +237,7 @@ export class IncomesView implements AppView {
     const selectedMonthKey = ctx.getSelectedMonthKey();
     const currentMonthKey = toLocalMonthKey(new Date());
     const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+    const accountMap = new Map(state.accounts.map((acc) => [acc.id, acc]));
 
     byId('income-month-label').textContent = formatMonthLabel(selectedMonthKey, false);
     updateReturnToCurrentMonthButton('btn-income-today', selectedMonthKey, currentMonthKey);
@@ -272,13 +281,15 @@ export class IncomesView implements AppView {
     const rows: VariableIncomeRowVm[] = filtered.map((item) => {
       const meta = INCOME_CATEGORY_META_MAP[item.category];
       const style = INCOME_CATEGORY_STYLES[item.category];
+      const acc = accountMap.get(item.accountId);
       return {
         id: item.id,
         detail: item.detail,
         categoryLabel: meta.label,
+        accountName: acc?.name ?? 'Cuenta',
         categoryIcon: style.icon,
         badgeClass: style.badgeClass,
-        formattedAmount: MoneyService.formatDisplay(item.amountNio, state.displayCurrency, rate),
+        formattedAmount: MoneyService.formatNative(item.accountAmount, acc?.currency ?? CurrencyCode.NIO),
         formattedDate: formatShortDateTime(item.occurredAt),
         dateGroup: formatDateGroupLabel(item.occurredAt, now),
       };
@@ -312,11 +323,26 @@ export class IncomesView implements AppView {
         }
         return true;
       }
+      case 'pick-income-account': {
+        const accountId = el.dataset.accountId;
+        if (accountId) {
+          this.selectedAccountId = accountId;
+          ctx.setPreferredAccountId(accountId);
+          this.renderAccountPicker(ctx);
+          renderIcons();
+        }
+        return true;
+      }
       case 'delete-variable-income': {
         const id = el.dataset.id;
         if (id) {
           const previousState = ctx.getState();
-          ctx.commitState(IncomeService.deleteVariableIncome(previousState, id));
+          const result = IncomeService.deleteVariableIncome(previousState, id);
+          if (!result.ok) {
+            ctx.showToast(result.error, true);
+            return true;
+          }
+          ctx.commitState(result.value);
           ctx.markViewsDirty();
           ctx.refreshShell();
           ctx.renderActiveView();
@@ -348,6 +374,26 @@ export class IncomesView implements AppView {
   private renderCategoryPicker(): void {
     byId('variable-income-category-grid').innerHTML = renderIncomeCategoryPickerGridHtml(
       this.selectedFormCategory,
+    );
+  }
+
+  private renderAccountPicker(ctx: AppViewContext): void {
+    const state = ctx.getState();
+    const activeBalances = AccountService.calculateAccountBalances(state).filter((b) => !b.account.isArchived);
+    const chosen =
+      activeBalances.find((b) => b.account.id === this.selectedAccountId) ?? activeBalances[0];
+    if (!chosen) {
+      return;
+    }
+    this.selectedAccountId = chosen.account.id;
+    byId('variable-income-account-grid').innerHTML = renderAccountChipsHtml(
+      activeBalances,
+      this.selectedAccountId,
+      'pick-income-account',
+      'emerald',
+    );
+    byId('variable-income-currency-symbol').textContent = MoneyService.getCurrencySymbol(
+      chosen.account.currency,
     );
   }
 }

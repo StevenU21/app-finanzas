@@ -1,15 +1,19 @@
+import { AccountService } from '../../domain/accountService';
 import { BackupService, type BackupPreview, type StateSummaryCounts } from '../../domain/backupService';
 import { BudgetSummaryService } from '../../domain/budgetSummaryService';
 import { formatShortDateTime } from '../../domain/dateUtils';
 import type { BudgetState } from '../../domain/dtos';
 import { ModalId, TabId } from '../../domain/enums';
 import { copyTextToClipboard, exportBackupFile } from '../../native/backupBridge';
+import { ACCOUNT_TYPE_META_MAP } from '../accountPicker';
 import { byId, escapeHtml } from '../dom';
 import { renderIcons } from '../icons';
 import type { AppView, AppViewContext } from '../types';
 
 export function renderBackupCurrentSummaryHtml(counts: StateSummaryCounts): string {
   const items = [
+    { label: 'Cuentas', value: counts.accounts, cls: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700' },
+    { label: 'Traslados', value: counts.transfers, cls: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700' },
     { label: 'Ingresos', value: counts.incomes, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70' },
     { label: 'Gastos', value: counts.expenses, cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70' },
     { label: 'Metas', value: counts.goals, cls: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/70' },
@@ -45,7 +49,15 @@ export function renderBackupImportPreviewHtml(preview: BackupPreview, sourceName
           ${escapeHtml(preview.displayCurrency)} · C$ ${escapeHtml(preview.exchangeRateNioPerUsd)}
         </span>
       </div>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
+      <div class="grid grid-cols-3 gap-1.5 text-xs">
+        <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
+          <span class="text-slate-400 block text-xs">Cuentas</span>
+          <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.accounts}</strong>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
+          <span class="text-slate-400 block text-xs">Traslados</span>
+          <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.transfers}</strong>
+        </div>
         <div class="bg-white dark:bg-slate-900 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 px-2.5 py-1.5">
           <span class="text-slate-400 block text-xs">Ingresos</span>
           <strong class="text-slate-900 dark:text-slate-100 tabular-nums">${c.incomes}</strong>
@@ -92,15 +104,60 @@ export class SettingsView implements AppView {
   }
 
   render(ctx: AppViewContext): void {
+    const state = ctx.getState();
     const backupSummaryEl = document.getElementById('backup-current-summary');
     if (backupSummaryEl) {
-      const counts = BackupService.buildStateSummaryCounts(ctx.getState());
+      const counts = BackupService.buildStateSummaryCounts(state);
       backupSummaryEl.innerHTML = renderBackupCurrentSummaryHtml(counts);
+    }
+
+    const archivedSection = document.getElementById('archived-accounts-section');
+    const archivedList = document.getElementById('archived-accounts-list');
+    if (archivedSection && archivedList) {
+      const archived = AccountService.getArchivedAccounts(state);
+      archivedSection.classList.toggle('hidden', archived.length === 0);
+      archivedList.innerHTML = archived
+        .map((acc) => {
+          const meta = ACCOUNT_TYPE_META_MAP[acc.type];
+          return `
+            <div class="flex items-center justify-between gap-2 py-2 border-t border-slate-100 dark:border-slate-800 first:border-t-0">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="${meta.icon}" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                <div class="min-w-0">
+                  <span class="block text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(acc.name)}</span>
+                  <span class="block text-xs text-slate-400">${escapeHtml(meta.label)} · ${acc.currency}</span>
+                </div>
+              </div>
+              <button type="button" data-action="unarchive-account" data-account-id="${escapeHtml(acc.id)}"
+                class="min-h-9 px-3 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer shrink-0">
+                Reactivar
+              </button>
+            </div>
+          `;
+        })
+        .join('');
     }
   }
 
-  handleAction(action: string, _el: HTMLElement, ctx: AppViewContext): boolean {
+  handleAction(action: string, el: HTMLElement, ctx: AppViewContext): boolean {
     switch (action) {
+      case 'unarchive-account': {
+        const id = el.dataset.accountId;
+        if (!id) {
+          return true;
+        }
+        const result = AccountService.unarchiveAccount(ctx.getState(), id);
+        if (!result.ok) {
+          ctx.showToast(result.error, true);
+          return true;
+        }
+        ctx.commitState(result.value);
+        ctx.markViewsDirty();
+        ctx.refreshShell();
+        ctx.renderActiveView();
+        ctx.showToast('Cuenta reactivada');
+        return true;
+      }
       case 'export-backup':
         void this.handleExportBackup(ctx);
         return true;

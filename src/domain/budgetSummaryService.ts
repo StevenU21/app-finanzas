@@ -1,6 +1,13 @@
 import Decimal from 'decimal.js';
+import { AccountService } from './accountService';
 import { isoToLocalMonthKey, toIsoTimestamp, toLocalMonthKey } from './dateUtils';
-import type { BudgetState, BudgetSummary, IsoTimestampString, NioDecimalString } from './dtos';
+import {
+  createDefaultAccount,
+  type BudgetState,
+  type BudgetSummary,
+  type IsoTimestampString,
+  type NioDecimalString,
+} from './dtos';
 import { MoneyService } from './money';
 
 const ZERO = new Decimal(0);
@@ -37,7 +44,6 @@ export const BudgetSummaryService = {
       }
     }
 
-    // Goals only count as outflow once the user actually records a contribution.
     let cumulativeGoalContributions = ZERO;
     let totalGoalContributions = ZERO;
     let plannedGoalsMonthly = ZERO;
@@ -60,7 +66,13 @@ export const BudgetSummaryService = {
       }
     }
 
-    const availableTotal = cumulativeIncome.minus(cumulativeExpenses).minus(cumulativeGoalContributions);
+    // Derived directly from native account balances converted with each account's effective rate
+    const accountBalances = AccountService.calculateAccountBalances(state);
+    const availableTotal = accountBalances.reduce(
+      (sum, entry) => sum.plus(MoneyService.parseDecimal(entry.balanceNio)),
+      ZERO,
+    );
+
     const totalOutflow = totalDailyExpenses.plus(totalGoalContributions);
     const monthlyRemaining = totalIncome.minus(totalOutflow);
 
@@ -121,6 +133,8 @@ export const BudgetSummaryService = {
       displayCurrency: state.displayCurrency,
       theme: state.theme,
       exchangeRateNioPerUsd: state.exchangeRateNioPerUsd,
+      accounts: [createDefaultAccount(nowIso)],
+      transfers: [],
       variableIncomes: [],
       dailyExpenses: [],
       goals: [],

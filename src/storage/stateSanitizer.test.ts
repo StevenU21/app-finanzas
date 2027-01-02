@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EXCHANGE_RATE_NIO_PER_USD } from '../domain/dtos';
+import { DEFAULT_ACCOUNT_ID, DEFAULT_EXCHANGE_RATE_NIO_PER_USD } from '../domain/dtos';
 import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from '../domain/enums';
 import { migrateV2OrV3ToV4 } from './legacyMigrations';
 import { sanitizeDevicePreferences, sanitizeLedgerData, sanitizeV4State } from './stateSanitizer';
@@ -69,14 +69,19 @@ describe('stateSanitizer', () => {
 
     expect(sanitized).not.toBeNull();
     expect(sanitized?.updatedAt).toBe(ledgerUpdatedAt);
+    expect(sanitized?.accounts).toHaveLength(1);
+    expect(sanitized?.accounts[0]?.id).toBe(DEFAULT_ACCOUNT_ID);
+    expect(sanitized?.transfers).toEqual([]);
     expect('fixedIncomes' in sanitized!).toBe(false);
     expect('expenses' in sanitized!).toBe(false);
     expect('monthlyFixedSnapshots' in sanitized!).toBe(false);
+    expect(sanitized?.variableIncomes[0]?.accountId).toBe(DEFAULT_ACCOUNT_ID);
     expect(sanitized?.variableIncomes[0]?.detail).toBe('Venta');
     expect(sanitized?.variableIncomes[0]?.amountNio).toBe('0.0000');
     expect(sanitized?.variableIncomes[0]?.category).toBe(IncomeCategory.OTROS);
     expect(sanitized?.dailyExpenses).toHaveLength(1);
     expect(sanitized?.dailyExpenses[0]?.detail).toBe('Almuerzo');
+    expect(sanitized?.dailyExpenses[0]?.accountAmount).toBe('220.0000');
   });
 
   it('sanitizeLedgerData cleans corrupted goals, contributions, and preserves raw XSS strings for UI escaping', () => {

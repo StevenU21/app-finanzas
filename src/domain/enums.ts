@@ -8,6 +8,13 @@ export enum ThemeMode {
   DARK = 'dark',
 }
 
+export enum AccountType {
+  CASH = 'CASH',
+  BANK = 'BANK',
+  SAVINGS = 'SAVINGS',
+  OTHER = 'OTHER',
+}
+
 export enum TabId {
   RESUMEN = 'resumen',
   INGRESOS = 'ingresos',
@@ -50,6 +57,8 @@ export enum ModalId {
   ADD_DAILY_EXPENSE = 'modal-add-daily-expense',
   ADD_GOAL = 'modal-add-goal',
   CONTRIBUTE_GOAL = 'modal-contribute-goal',
+  ACCOUNT = 'modal-account',
+  TRANSFER = 'modal-transfer',
   EXCHANGE_RATE = 'modal-exchange-rate',
   RESET = 'reset-modal',
 }

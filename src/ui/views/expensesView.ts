@@ -1,3 +1,4 @@
+import { AccountService } from '../../domain/accountService';
 import { AnalyticsService } from '../../domain/analyticsService';
 import { CATEGORY_META_MAP, EXPENSE_CATEGORIES, isExpenseCategory } from '../../domain/categories';
 import {
@@ -10,9 +11,10 @@ import {
   toDateTimeLocalInputValue,
   toLocalMonthKey,
 } from '../../domain/dateUtils';
-import { ExpenseCategory, ModalId, TabId } from '../../domain/enums';
+import { CurrencyCode, ExpenseCategory, ModalId, TabId } from '../../domain/enums';
 import { ExpenseService } from '../../domain/expenseService';
 import { MoneyService } from '../../domain/money';
+import { renderAccountChipsHtml } from '../accountPicker';
 import { EXPENSE_CATEGORY_STYLES } from '../categoryStyles';
 import {
   byId,
@@ -35,6 +37,7 @@ export interface DailyExpenseRowVm {
   readonly id: string;
   readonly detail: string;
   readonly categoryLabel: string;
+  readonly accountName?: string;
   readonly categoryIcon: string;
   readonly badgeClass: string;
   readonly formattedAmount: string;
@@ -117,7 +120,7 @@ export function renderDailyExpensesListHtml(
                       </div>
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(item.detail)}</p>
-                        <p class="text-xs text-slate-400 truncate">${escapeHtml(item.categoryLabel)} · ${escapeHtml(item.formattedDate)}</p>
+                        <p class="text-xs text-slate-400 truncate">${escapeHtml(item.categoryLabel)}${item.accountName ? ` · ${escapeHtml(item.accountName)}` : ''} · ${escapeHtml(item.formattedDate)}</p>
                       </div>
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
@@ -162,6 +165,7 @@ export class ExpensesView implements AppView {
   readonly tabId = TabId.GASTOS;
   private selectedCategoryFilter: ExpenseCategory | 'ALL' = 'ALL';
   private selectedFormCategory: ExpenseCategory = ExpenseCategory.ALIMENTACION;
+  private selectedAccountId = '';
 
   bindEvents(ctx: AppViewContext): void {
     const occurredAtInput = byId<HTMLInputElement>('daily-expense-occurred-at');
@@ -175,12 +179,14 @@ export class ExpensesView implements AppView {
     occurredAtInput.addEventListener('change', syncDateChipLabel);
 
     ctx.registerModalBeforeOpen(ModalId.ADD_DAILY_EXPENSE, () => {
+      this.selectedAccountId = ctx.getPreferredAccountId();
       occurredAtInput.value = toDateTimeLocalInputValue(new Date());
       document.getElementById('daily-expense-date-field')?.classList.add('hidden');
       document.getElementById('btn-daily-expense-date-chip')?.setAttribute('aria-expanded', 'false');
       syncDateChipLabel();
       this.syncDetailPlaceholder();
       this.renderCategoryPicker();
+      this.renderAccountPicker(ctx);
       renderIcons();
     });
 
@@ -193,6 +199,7 @@ export class ExpensesView implements AppView {
       const detail = resolveOptionalDetail(detailInput.value, CATEGORY_META_MAP[this.selectedFormCategory].label);
       const occurredAtIso = fromDateTimeLocalInputValue(occurredAtInput.value);
       const result = ExpenseService.addDailyExpense(ctx.getState(), {
+        accountId: this.selectedAccountId,
         detail,
         amountDisplay: amountInput.value,
         category: this.selectedFormCategory,
@@ -204,6 +211,7 @@ export class ExpensesView implements AppView {
         return;
       }
 
+      ctx.setPreferredAccountId(this.selectedAccountId);
       ctx.setSelectedMonthKey(isoToLocalMonthKey(occurredAtIso) ?? toLocalMonthKey(new Date()));
       dailyExpenseForm.reset();
 
@@ -222,6 +230,7 @@ export class ExpensesView implements AppView {
     const selectedMonthKey = ctx.getSelectedMonthKey();
     const currentMonthKey = toLocalMonthKey(new Date());
     const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+    const accountMap = new Map(state.accounts.map((acc) => [acc.id, acc]));
 
     byId('daily-month-label').textContent = formatMonthLabel(selectedMonthKey, false);
     updateReturnToCurrentMonthButton('btn-daily-today', selectedMonthKey, currentMonthKey);
@@ -267,13 +276,15 @@ export class ExpensesView implements AppView {
     const rows: DailyExpenseRowVm[] = items.map((item) => {
       const meta = CATEGORY_META_MAP[item.category];
       const style = EXPENSE_CATEGORY_STYLES[item.category];
+      const acc = accountMap.get(item.accountId);
       return {
         id: item.id,
         detail: item.detail,
         categoryLabel: meta.label,
+        accountName: acc?.name ?? 'Cuenta',
         categoryIcon: style.icon,
         badgeClass: style.badgeClass,
-        formattedAmount: MoneyService.formatDisplay(item.amountNio, state.displayCurrency, rate),
+        formattedAmount: MoneyService.formatNative(item.accountAmount, acc?.currency ?? CurrencyCode.NIO),
         formattedDate: formatShortDateTime(item.occurredAt),
         dateGroup: formatDateGroupLabel(item.occurredAt, now),
       };
@@ -303,6 +314,16 @@ export class ExpensesView implements AppView {
           this.selectedFormCategory = cat;
           this.syncDetailPlaceholder();
           this.renderCategoryPicker();
+          renderIcons();
+        }
+        return true;
+      }
+      case 'pick-expense-account': {
+        const accountId = el.dataset.accountId;
+        if (accountId) {
+          this.selectedAccountId = accountId;
+          ctx.setPreferredAccountId(accountId);
+          this.renderAccountPicker(ctx);
           renderIcons();
         }
         return true;
@@ -342,5 +363,29 @@ export class ExpensesView implements AppView {
 
   private renderCategoryPicker(): void {
     byId('daily-category-grid').innerHTML = renderExpenseCategoryPickerGridHtml(this.selectedFormCategory);
+  }
+
+  private renderAccountPicker(ctx: AppViewContext): void {
+    const state = ctx.getState();
+    const activeBalances = AccountService.calculateAccountBalances(state).filter((b) => !b.account.isArchived);
+    const chosen =
+      activeBalances.find((b) => b.account.id === this.selectedAccountId) ?? activeBalances[0];
+    if (!chosen) {
+      return;
+    }
+    this.selectedAccountId = chosen.account.id;
+    byId('daily-expense-account-grid').innerHTML = renderAccountChipsHtml(
+      activeBalances,
+      this.selectedAccountId,
+      'pick-expense-account',
+      'rose',
+    );
+    byId('daily-expense-currency-symbol').textContent = MoneyService.getCurrencySymbol(
+      chosen.account.currency,
+    );
+    byId('daily-expense-account-available').textContent = `Disp: ${MoneyService.formatNative(
+      chosen.balanceNative,
+      chosen.account.currency,
+    )}`;
   }
 }

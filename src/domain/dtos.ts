@@ -1,6 +1,7 @@
-import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
+import { AccountType, CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
 
 export const DEFAULT_EXCHANGE_RATE_NIO_PER_USD = '36.6243';
+export const DEFAULT_ACCOUNT_ID = 'acc-cash-default';
 
 declare const NIO_DECIMAL_BRAND: unique symbol;
 declare const ISO_TIMESTAMP_BRAND: unique symbol;
@@ -15,8 +16,42 @@ export type IsoTimestampString = string & { readonly [ISO_TIMESTAMP_BRAND]: 'Iso
 /** Nominal local calendar month key in YYYY-MM format (e.g. "2026-11"). */
 export type MonthKey = string & { readonly [MONTH_KEY_BRAND]: 'MonthKey' };
 
+export interface AccountItem {
+  readonly id: string;
+  readonly name: string;
+  readonly type: AccountType;
+  readonly currency: CurrencyCode;
+  readonly initialBalanceNative: string;
+  readonly exchangeRateNioPerUsd?: string;
+  readonly isArchived?: boolean;
+  readonly createdAt: IsoTimestampString;
+  readonly updatedAt: IsoTimestampString;
+}
+
+export interface TransferItem {
+  readonly id: string;
+  readonly fromAccountId: string;
+  readonly toAccountId: string;
+  readonly fromAmountNative: string;
+  readonly toAmountNative: string;
+  readonly exchangeRateUsed?: string;
+  readonly note?: string;
+  readonly occurredAt: IsoTimestampString;
+  readonly createdAt: IsoTimestampString;
+}
+
+export interface AccountBalanceSummary {
+  readonly account: AccountItem;
+  readonly balanceNative: string;
+  readonly balanceNio: NioDecimalString;
+  readonly effectiveRate: string;
+  readonly hasTransactions: boolean;
+}
+
 export interface VariableIncomeItem {
   readonly id: string;
+  readonly accountId: string;
+  readonly accountAmount: string;
   readonly detail: string;
   readonly amountNio: NioDecimalString;
   readonly category: IncomeCategory;
@@ -30,6 +65,8 @@ export interface VariableIncomeItem {
 
 export interface DailyExpenseItem {
   readonly id: string;
+  readonly accountId: string;
+  readonly accountAmount: string;
   readonly detail: string;
   readonly amountNio: NioDecimalString;
   readonly category: ExpenseCategory;
@@ -43,6 +80,8 @@ export interface DailyExpenseItem {
 
 export interface GoalContribution {
   readonly id: string;
+  readonly accountId: string;
+  readonly accountAmount: string;
   readonly amountNio: NioDecimalString;
   readonly note?: string;
   readonly originalCurrency?: CurrencyCode;
@@ -71,13 +110,41 @@ export interface BudgetState {
   readonly displayCurrency: CurrencyCode;
   readonly theme: ThemeMode;
   readonly exchangeRateNioPerUsd: string;
+  readonly accounts: readonly AccountItem[];
+  readonly transfers: readonly TransferItem[];
   readonly variableIncomes: readonly VariableIncomeItem[];
   readonly dailyExpenses: readonly DailyExpenseItem[];
   readonly goals: readonly GoalItem[];
   readonly updatedAt: IsoTimestampString;
 }
 
+export interface CreateAccountDto {
+  readonly name: string;
+  readonly type: AccountType;
+  readonly currency: CurrencyCode;
+  readonly initialBalanceDisplay: string;
+  readonly exchangeRateNioPerUsd?: string;
+}
+
+export interface UpdateAccountDto {
+  readonly id: string;
+  readonly name: string;
+  readonly type: AccountType;
+  readonly initialBalanceDisplay: string;
+  readonly exchangeRateNioPerUsd?: string;
+}
+
+export interface CreateTransferDto {
+  readonly fromAccountId: string;
+  readonly toAccountId: string;
+  readonly amountDisplay: string;
+  readonly exchangeRateOverride?: string;
+  readonly note?: string;
+  readonly occurredAtIso: IsoTimestampString;
+}
+
 export interface CreateVariableIncomeDto {
+  readonly accountId?: string;
   readonly detail: string;
   readonly amountDisplay: string;
   readonly category: IncomeCategory;
@@ -85,6 +152,7 @@ export interface CreateVariableIncomeDto {
 }
 
 export interface CreateDailyExpenseDto {
+  readonly accountId?: string;
   readonly detail: string;
   readonly amountDisplay: string;
   readonly category: ExpenseCategory;
@@ -100,6 +168,7 @@ export interface CreateGoalDto {
 
 export interface AddGoalContributionDto {
   readonly goalId: string;
+  readonly accountId?: string;
   readonly amountDisplay: string;
   readonly note?: string;
   readonly occurredAtIso: IsoTimestampString;
@@ -113,7 +182,7 @@ export interface GoalTimeline {
 }
 
 export interface BudgetSummary {
-  // Acumulado general (todos los meses)
+  // Acumulado general (derivado de la suma de cuentas en NIO)
   readonly cumulativeIncomeNio: NioDecimalString;
   readonly cumulativeExpensesNio: NioDecimalString;
   readonly cumulativeGoalContributionsNio: NioDecimalString;
@@ -207,10 +276,26 @@ export interface DevicePreferences {
 
 export interface LedgerData {
   readonly schemaVersion: 4;
+  readonly accounts: readonly AccountItem[];
+  readonly transfers: readonly TransferItem[];
   readonly variableIncomes: readonly VariableIncomeItem[];
   readonly dailyExpenses: readonly DailyExpenseItem[];
   readonly goals: readonly GoalItem[];
   readonly updatedAt: IsoTimestampString;
+}
+
+export function createDefaultAccount(
+  nowIso: IsoTimestampString = new Date().toISOString() as IsoTimestampString,
+): AccountItem {
+  return {
+    id: DEFAULT_ACCOUNT_ID,
+    name: 'Efectivo',
+    type: AccountType.CASH,
+    currency: CurrencyCode.NIO,
+    initialBalanceNative: '0.0000',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
 }
 
 export function createDefaultDevicePreferences(
@@ -229,6 +314,8 @@ export function createDefaultLedgerData(
 ): LedgerData {
   return {
     schemaVersion: 4,
+    accounts: [createDefaultAccount(nowIso)],
+    transfers: [],
     variableIncomes: [],
     dailyExpenses: [],
     goals: [],
@@ -242,6 +329,8 @@ export function composeBudgetState(ledger: LedgerData, preferences: DevicePrefer
     displayCurrency: preferences.displayCurrency,
     theme: preferences.theme,
     exchangeRateNioPerUsd: preferences.exchangeRateNioPerUsd,
+    accounts: ledger.accounts,
+    transfers: ledger.transfers,
     variableIncomes: ledger.variableIncomes,
     dailyExpenses: ledger.dailyExpenses,
     goals: ledger.goals,
@@ -264,6 +353,8 @@ export function extractDevicePreferences(
 export function extractLedgerData(state: BudgetState): LedgerData {
   return {
     schemaVersion: state.schemaVersion,
+    accounts: state.accounts,
+    transfers: state.transfers,
     variableIncomes: state.variableIncomes,
     dailyExpenses: state.dailyExpenses,
     goals: state.goals,

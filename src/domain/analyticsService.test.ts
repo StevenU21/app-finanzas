@@ -45,6 +45,14 @@ describe('AnalyticsService - Expenses', () => {
     let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
 
     state = unwrap(
+      IncomeService.addVariableIncome(
+        state,
+        { detail: 'Fondo', amountDisplay: '10000', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
+
+    state = unwrap(
       ExpenseService.addDailyExpense(
         state,
         {
@@ -94,6 +102,14 @@ describe('AnalyticsService - Expenses', () => {
     const refNow = new Date(2026, 10, 20, 12, 0, 0);
     const nowIso = toIsoTimestamp(refNow);
     let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+
+    state = unwrap(
+      IncomeService.addVariableIncome(
+        state,
+        { detail: 'Fondo', amountDisplay: '10000', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
 
     state = unwrap(
       GoalService.addGoal(
@@ -223,7 +239,10 @@ describe('AnalyticsService - Incomes', () => {
     expect(recent).toHaveLength(2);
     expect('badgeClass' in recent[0]!).toBe(false);
     expect('categoryIcon' in recent[0]!).toBe(false);
-    expect(recent[0]?.category).toBe(IncomeCategory.ABONOS);
+    expect(recent[0]?.kind).toBe('income');
+    if (recent[0]?.kind === 'income') {
+      expect(recent[0].category).toBe(IncomeCategory.ABONOS);
+    }
   });
 
   it('keeps 6-month chart anchored to current month when inspecting a recent past month', () => {
@@ -257,6 +276,14 @@ describe('AnalyticsService - MTD Accuracy & Resilience', () => {
     const nov10 = new Date(2026, 10, 10, 12, 0, 0);
     const nowIso = toIsoTimestamp(nov10);
     let state = createDefaultBudgetState(nowIso);
+
+    state = unwrap(
+      IncomeService.addVariableIncome(
+        state,
+        { detail: 'Fondo', amountDisplay: '20000', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
 
     state = unwrap(
       ExpenseService.addDailyExpense(
@@ -314,6 +341,8 @@ describe('AnalyticsService - MTD Accuracy & Resilience', () => {
       dailyExpenses: [
         {
           id: 'corrupt-1',
+          accountId: 'acc-cash-default',
+          accountAmount: '999.0000',
           detail: 'Fecha rota',
           amountNio: MoneyService.toNonNegativeNioString('999'),
           category: ExpenseCategory.ALIMENTACION,

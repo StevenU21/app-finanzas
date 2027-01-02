@@ -1,10 +1,21 @@
 import { toIsoTimestamp, tryParseIsoTimestamp } from '../domain/dateUtils';
-import type { BudgetState, DailyExpenseItem, IsoTimestampString, VariableIncomeItem } from '../domain/dtos';
+import {
+  createDefaultAccount,
+  type AccountItem,
+  type BudgetState,
+  type DailyExpenseItem,
+  type IsoTimestampString,
+  type VariableIncomeItem,
+} from '../domain/dtos';
 import { ExpenseCategory, IncomeCategory } from '../domain/enums';
 import { MoneyService } from '../domain/money';
 import { sanitizeCommonMeta, sanitizeDailyExpenses, sanitizeGoals } from './stateSanitizer';
 
-function scalarIncomeToVariableIncomes(rawIncome: unknown, occurredAtIso: IsoTimestampString): VariableIncomeItem[] {
+function scalarIncomeToVariableIncomes(
+  rawIncome: unknown,
+  defaultAccount: AccountItem,
+  occurredAtIso: IsoTimestampString,
+): VariableIncomeItem[] {
   const incomeDec = MoneyService.toNonNegativeDecimal(
     typeof rawIncome === 'string' || typeof rawIncome === 'number' ? rawIncome : 0,
   );
@@ -14,6 +25,8 @@ function scalarIncomeToVariableIncomes(rawIncome: unknown, occurredAtIso: IsoTim
   return [
     {
       id: 'vinc-migrated-1',
+      accountId: defaultAccount.id,
+      accountAmount: incomeDec.toFixed(4),
       detail: 'Salario',
       amountNio: MoneyService.toBaseNioString(incomeDec),
       category: IncomeCategory.SALARIO,
@@ -24,7 +37,11 @@ function scalarIncomeToVariableIncomes(rawIncome: unknown, occurredAtIso: IsoTim
   ];
 }
 
-function legacyExpensesToDailyExpenses(rawExpenses: unknown, nowIso: IsoTimestampString): DailyExpenseItem[] {
+function legacyExpensesToDailyExpenses(
+  rawExpenses: unknown,
+  defaultAccount: AccountItem,
+  nowIso: IsoTimestampString,
+): DailyExpenseItem[] {
   if (!Array.isArray(rawExpenses)) {
     return [];
   }
@@ -32,12 +49,15 @@ function legacyExpensesToDailyExpenses(rawExpenses: unknown, nowIso: IsoTimestam
     .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === 'object' && typeof e.name === 'string'))
     .map((e, idx) => {
       const occurredAt = tryParseIsoTimestamp(e.createdAt) ?? nowIso;
+      const amountNio = MoneyService.toNonNegativeNioString(
+        typeof e.amountNio === 'string' || typeof e.amountNio === 'number' ? e.amountNio : 0,
+      );
       return {
         id: typeof e.id === 'string' && e.id ? e.id : `dexp-migrated-${idx}`,
+        accountId: defaultAccount.id,
+        accountAmount: amountNio,
         detail: (e.name as string).trim(),
-        amountNio: MoneyService.toNonNegativeNioString(
-          typeof e.amountNio === 'string' || typeof e.amountNio === 'number' ? e.amountNio : 0,
-        ),
+        amountNio,
         category: ExpenseCategory.SERVICIOS,
         occurredAt,
         createdAt: occurredAt,
@@ -59,14 +79,34 @@ export function migrateV2OrV3ToV4(raw: unknown): BudgetState | null {
 
   const nowIso = toIsoTimestamp();
   const meta = sanitizeCommonMeta(data, nowIso);
-  const migratedExpenses = legacyExpensesToDailyExpenses(data.expenses, meta.updatedAt);
-  const existingDaily = data.schemaVersion === 3 ? sanitizeDailyExpenses(data.dailyExpenses, meta.updatedAt) : [];
+  const defaultAccount = createDefaultAccount(meta.updatedAt);
+  const accountsById = new Map<string, AccountItem>([[defaultAccount.id, defaultAccount]]);
+
+  const migratedExpenses = legacyExpensesToDailyExpenses(data.expenses, defaultAccount, meta.updatedAt);
+  const existingDaily =
+    data.schemaVersion === 3
+      ? sanitizeDailyExpenses(
+          data.dailyExpenses,
+          accountsById,
+          defaultAccount,
+          meta.exchangeRateNioPerUsd,
+          meta.updatedAt,
+        )
+      : [];
 
   return {
     schemaVersion: 4,
     ...meta,
-    variableIncomes: scalarIncomeToVariableIncomes(data.incomeNio, meta.updatedAt),
+    accounts: [defaultAccount],
+    transfers: [],
+    variableIncomes: scalarIncomeToVariableIncomes(data.incomeNio, defaultAccount, meta.updatedAt),
     dailyExpenses: [...migratedExpenses, ...existingDaily],
-    goals: sanitizeGoals(data.goals, meta.updatedAt),
+    goals: sanitizeGoals(
+      data.goals,
+      accountsById,
+      defaultAccount,
+      meta.exchangeRateNioPerUsd,
+      meta.updatedAt,
+    ),
   };
 }

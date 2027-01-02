@@ -42,6 +42,8 @@ describe('LedgerRepository', () => {
     const loaded = await repo.load();
 
     expect(loaded.schemaVersion).toBe(4);
+    expect(loaded.accounts).toHaveLength(1);
+    expect(loaded.transfers).toEqual([]);
     expect(loaded.variableIncomes).toEqual([]);
     expect(loaded.dailyExpenses).toEqual([]);
     expect(loaded.goals).toEqual([]);
@@ -57,6 +59,8 @@ describe('LedgerRepository', () => {
       dailyExpenses: [
         {
           id: 'dexp-1',
+          accountId: 'acc-cash-default',
+          accountAmount: '8000.0000',
           detail: 'Renta',
           amountNio: '8000.0000',
           category: ExpenseCategory.VIVIENDA,

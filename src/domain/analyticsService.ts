@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { AccountService } from './accountService';
 import { CATEGORY_META_MAP, EXPENSE_CATEGORIES } from './categories';
 import {
   formatMonthLabel,
@@ -23,7 +24,7 @@ import type {
   NioDecimalString,
   VariableIncomeItem,
 } from './dtos';
-import { ExpenseCategory, IncomeCategory } from './enums';
+import { CurrencyCode, ExpenseCategory, IncomeCategory } from './enums';
 import { INCOME_CATEGORIES, INCOME_CATEGORY_META_MAP } from './incomeCategories';
 import { MoneyService } from './money';
 
@@ -46,6 +47,9 @@ export type RecentActivityItem =
       readonly title: string;
       readonly category: IncomeCategory;
       readonly categoryLabel: string;
+      readonly accountName: string;
+      readonly accountAmount: string;
+      readonly accountCurrency: CurrencyCode;
       readonly amountNio: NioDecimalString;
       readonly occurredAt: IsoTimestampString;
     }
@@ -55,7 +59,22 @@ export type RecentActivityItem =
       readonly title: string;
       readonly category: ExpenseCategory;
       readonly categoryLabel: string;
+      readonly accountName: string;
+      readonly accountAmount: string;
+      readonly accountCurrency: CurrencyCode;
       readonly amountNio: NioDecimalString;
+      readonly occurredAt: IsoTimestampString;
+    }
+  | {
+      readonly id: string;
+      readonly kind: 'transfer';
+      readonly fromAccountName: string;
+      readonly toAccountName: string;
+      readonly fromAmountNative: string;
+      readonly fromCurrency: CurrencyCode;
+      readonly toAmountNative: string;
+      readonly toCurrency: CurrencyCode;
+      readonly note?: string;
       readonly occurredAt: IsoTimestampString;
     };
 
@@ -456,31 +475,64 @@ export const AnalyticsService = {
     monthKey: MonthKey,
     limit = 5,
   ): readonly RecentActivityItem[] {
+    const accountMap = new Map(state.accounts.map((acc) => [acc.id, acc]));
+
     const incomeActivities: RecentActivityItem[] = state.variableIncomes
       .filter((item) => isoToLocalMonthKey(item.occurredAt) === monthKey)
-      .map((item) => ({
-        id: item.id,
-        kind: 'income',
-        title: item.detail,
-        category: item.category,
-        categoryLabel: INCOME_CATEGORY_META_MAP[item.category].label,
-        amountNio: item.amountNio,
-        occurredAt: item.occurredAt,
-      }));
+      .map((item) => {
+        const acc = accountMap.get(item.accountId);
+        return {
+          id: item.id,
+          kind: 'income',
+          title: item.detail,
+          category: item.category,
+          categoryLabel: INCOME_CATEGORY_META_MAP[item.category].label,
+          accountName: acc?.name ?? AccountService.getAccountName(state, item.accountId),
+          accountAmount: item.accountAmount,
+          accountCurrency: acc?.currency ?? CurrencyCode.NIO,
+          amountNio: item.amountNio,
+          occurredAt: item.occurredAt,
+        };
+      });
 
     const expenseActivities: RecentActivityItem[] = state.dailyExpenses
       .filter((item) => isoToLocalMonthKey(item.occurredAt) === monthKey)
-      .map((item) => ({
-        id: item.id,
-        kind: 'expense',
-        title: item.detail,
-        category: item.category,
-        categoryLabel: CATEGORY_META_MAP[item.category].label,
-        amountNio: item.amountNio,
-        occurredAt: item.occurredAt,
-      }));
+      .map((item) => {
+        const acc = accountMap.get(item.accountId);
+        return {
+          id: item.id,
+          kind: 'expense',
+          title: item.detail,
+          category: item.category,
+          categoryLabel: CATEGORY_META_MAP[item.category].label,
+          accountName: acc?.name ?? AccountService.getAccountName(state, item.accountId),
+          accountAmount: item.accountAmount,
+          accountCurrency: acc?.currency ?? CurrencyCode.NIO,
+          amountNio: item.amountNio,
+          occurredAt: item.occurredAt,
+        };
+      });
 
-    return [...incomeActivities, ...expenseActivities]
+    const transferActivities: RecentActivityItem[] = state.transfers
+      .filter((tr) => isoToLocalMonthKey(tr.occurredAt) === monthKey)
+      .map((tr) => {
+        const fromAcc = accountMap.get(tr.fromAccountId);
+        const toAcc = accountMap.get(tr.toAccountId);
+        return {
+          id: tr.id,
+          kind: 'transfer',
+          fromAccountName: fromAcc?.name ?? 'Cuenta',
+          toAccountName: toAcc?.name ?? 'Cuenta',
+          fromAmountNative: tr.fromAmountNative,
+          fromCurrency: fromAcc?.currency ?? CurrencyCode.NIO,
+          toAmountNative: tr.toAmountNative,
+          toCurrency: toAcc?.currency ?? CurrencyCode.NIO,
+          ...(tr.note ? { note: tr.note } : {}),
+          occurredAt: tr.occurredAt,
+        };
+      });
+
+    return [...incomeActivities, ...expenseActivities, ...transferActivities]
       .sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime())
       .slice(0, limit);
   },

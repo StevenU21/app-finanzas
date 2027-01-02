@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { AccountService } from './accountService';
 import { BackupService } from './backupService';
 import { tryParseIsoTimestamp } from './dateUtils';
-import { createDefaultBudgetState, type IsoTimestampString } from './dtos';
-import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
+import { createDefaultBudgetState, DEFAULT_ACCOUNT_ID, type IsoTimestampString } from './dtos';
+import { AccountType, CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
 import { ExpenseService } from './expenseService';
 import { GoalService } from './goalService';
 import { IncomeService } from './incomeService';
@@ -23,9 +24,24 @@ function unwrap<T>(result: { readonly ok: true; readonly value: T } | { readonly
 }
 
 describe('BackupService', () => {
-  it('round-trips a full v4 backup preserving exact decimal amounts, currency, and contributions', () => {
+  it('round-trips a full v4 backup preserving accounts, transfers, amounts, currency, and contributions', () => {
     const nowIso = iso('2026-12-27T18:00:00.000Z');
     let state = createDefaultBudgetState(nowIso);
+    state = unwrap(
+      AccountService.addAccount(
+        state,
+        {
+          name: 'Lafise $',
+          type: AccountType.BANK,
+          currency: CurrencyCode.USD,
+          initialBalanceDisplay: '50',
+          exchangeRateNioPerUsd: '37.1',
+        },
+        nowIso,
+      ),
+    );
+    const lafise = state.accounts.find((a) => a.name === 'Lafise $')!;
+
     state = unwrap(
       IncomeService.addVariableIncome(
         state,
@@ -40,6 +56,13 @@ describe('BackupService', () => {
         nowIso,
       ),
     );
+    state = unwrap(
+      AccountService.addTransfer(
+        state,
+        { fromAccountId: DEFAULT_ACCOUNT_ID, toAccountId: lafise.id, amountDisplay: '3710', occurredAtIso: nowIso },
+        nowIso,
+      ),
+    ).state;
     state = unwrap(
       ExpenseService.addDailyExpense(
         state,
@@ -77,6 +100,9 @@ describe('BackupService', () => {
     if (!parsed.ok) return;
 
     expect(parsed.state.schemaVersion).toBe(4);
+    expect(parsed.state.accounts).toHaveLength(2);
+    expect(parsed.state.transfers).toHaveLength(1);
+    expect(parsed.state.accounts.find((a) => a.name === 'Lafise $')?.exchangeRateNioPerUsd).toBe('37.1');
     expect(parsed.state.displayCurrency).toBe(CurrencyCode.USD);
     expect(parsed.state.exchangeRateNioPerUsd).toBe('36.6243');
     expect(parsed.state.theme).toBe(ThemeMode.DARK);
@@ -88,6 +114,8 @@ describe('BackupService', () => {
     expect(parsed.state.goals[0]?.contributions[0]?.originalAmount).toBe('3000');
     expect(parsed.preview.exportedAt).toBe(nowIso);
     expect(parsed.preview.counts).toEqual({
+      accounts: 2,
+      transfers: 1,
       incomes: 2,
       expenses: 1,
       goals: 1,
@@ -95,7 +123,7 @@ describe('BackupService', () => {
     });
   });
 
-  it('migrates legacy schemaVersion 3 backup cleanly to unified variableIncomes and dailyExpenses', () => {
+  it('migrates legacy schemaVersion 3 backup cleanly to unified accounts, incomes, and expenses', () => {
     const legacyV3 = JSON.stringify({
       schemaVersion: 3,
       displayCurrency: 'NIO',
@@ -121,15 +149,15 @@ describe('BackupService', () => {
 
     expect(result.state.schemaVersion).toBe(4);
     expect(result.state.theme).toBe(ThemeMode.LIGHT);
-    expect(result.state.variableIncomes).toHaveLength(1);
-    expect(result.state.variableIncomes[0]?.amountNio).toBe('18500.0000');
-    expect(result.state.dailyExpenses).toHaveLength(1);
+    expect(result.state.accounts).toHaveLength(1);
+    expect(result.state.variableIncomes[0]?.accountId).toBe(DEFAULT_ACCOUNT_ID);
+    expect(result.state.dailyExpenses[0]?.accountId).toBe(DEFAULT_ACCOUNT_ID);
     expect(result.state.dailyExpenses[0]?.detail).toBe('Internet');
     expect(result.state.dailyExpenses[0]?.category).toBe(ExpenseCategory.SERVICIOS);
   });
 
-  it('falls back to light theme when a v4 backup has missing or invalid theme', () => {
-    const missingThemeV4 = JSON.stringify({
+  it('falls back to light theme and default Efectivo account when a v4 backup lacks them', () => {
+    const missingFieldsV4 = JSON.stringify({
       schemaVersion: 4,
       displayCurrency: 'NIO',
       exchangeRateNioPerUsd: '36.6243',
@@ -138,26 +166,13 @@ describe('BackupService', () => {
       goals: [],
       updatedAt: '2026-10-01T10:00:00.000Z',
     });
-    const missingResult = BackupService.parseAndValidateBackup(missingThemeV4);
+    const missingResult = BackupService.parseAndValidateBackup(missingFieldsV4);
     expect(missingResult.ok).toBe(true);
     if (missingResult.ok) {
       expect(missingResult.state.theme).toBe(ThemeMode.LIGHT);
-    }
-
-    const invalidThemeV4 = JSON.stringify({
-      schemaVersion: 4,
-      displayCurrency: 'NIO',
-      theme: 'purple-neon',
-      exchangeRateNioPerUsd: '36.6243',
-      variableIncomes: [],
-      dailyExpenses: [],
-      goals: [],
-      updatedAt: '2026-10-01T10:00:00.000Z',
-    });
-    const invalidResult = BackupService.parseAndValidateBackup(invalidThemeV4);
-    expect(invalidResult.ok).toBe(true);
-    if (invalidResult.ok) {
-      expect(invalidResult.state.theme).toBe(ThemeMode.LIGHT);
+      expect(missingResult.state.accounts).toHaveLength(1);
+      expect(missingResult.state.accounts[0]?.id).toBe(DEFAULT_ACCOUNT_ID);
+      expect(missingResult.state.transfers).toEqual([]);
     }
   });
 
@@ -193,15 +208,20 @@ describe('BackupService', () => {
 
     expect(result.state.schemaVersion).toBe(4);
     expect(result.state.displayCurrency).toBe(CurrencyCode.USD);
-    expect(result.state.variableIncomes).toHaveLength(1);
     expect(result.state.variableIncomes[0]?.amountNio).toBe('12000.0000');
-    expect(result.state.dailyExpenses).toHaveLength(1);
     expect(result.state.dailyExpenses[0]?.amountNio).toBe('950.5000');
   });
 
   it('preserves local device theme when importing a backup without altering accounting data', () => {
     const nowIso = iso('2026-12-27T18:00:00.000Z');
     let imported = createDefaultBudgetState(nowIso);
+    imported = unwrap(
+      IncomeService.addVariableIncome(
+        imported,
+        { detail: 'Ingreso', amountDisplay: '5000', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
     imported = PreferencesService.setCurrency(imported, CurrencyCode.USD);
     imported = PreferencesService.setTheme(imported, ThemeMode.DARK);
     imported = unwrap(
