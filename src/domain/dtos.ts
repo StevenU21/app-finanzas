@@ -1,4 +1,4 @@
-import { AccountType, CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
+import { AccountType, CurrencyCode, ExpenseCategory, GoalStatus, IncomeCategory, ThemeMode } from './enums';
 
 export const DEFAULT_EXCHANGE_RATE_NIO_PER_USD = '36.6243';
 export const DEFAULT_ACCOUNT_ID = 'acc-cash-default';
@@ -82,6 +82,7 @@ export interface GoalContribution {
   readonly id: string;
   readonly accountId: string;
   readonly accountAmount: string;
+  readonly goalAmountNative: string;
   readonly amountNio: NioDecimalString;
   readonly note?: string;
   readonly originalCurrency?: CurrencyCode;
@@ -93,6 +94,11 @@ export interface GoalContribution {
 export interface GoalItem {
   readonly id: string;
   readonly name: string;
+  readonly currency: CurrencyCode;
+  readonly status: GoalStatus;
+  readonly targetNative: string;
+  readonly monthlyNative: string;
+  readonly initialSavedNative: string;
   readonly targetNio: NioDecimalString;
   readonly monthlyNio: NioDecimalString;
   readonly savedNio: NioDecimalString;
@@ -161,6 +167,7 @@ export interface CreateDailyExpenseDto {
 
 export interface CreateGoalDto {
   readonly name: string;
+  readonly currency?: CurrencyCode;
   readonly targetDisplay: string;
   readonly monthlyDisplay: string;
   readonly savedDisplay: string;
@@ -182,10 +189,12 @@ export interface GoalTimeline {
 }
 
 export interface BudgetSummary {
-  // Acumulado general (derivado de la suma de cuentas en NIO)
+  // Acumulado general (derivado de la suma de cuentas en NIO + conciliación cambiaria explícita)
+  readonly initialBalancesNio: NioDecimalString;
   readonly cumulativeIncomeNio: NioDecimalString;
   readonly cumulativeExpensesNio: NioDecimalString;
   readonly cumulativeGoalContributionsNio: NioDecimalString;
+  readonly fxValuationDeltaNio: NioDecimalString;
   readonly availableTotalNio: NioDecimalString;
   readonly isTotalNegative: boolean;
 

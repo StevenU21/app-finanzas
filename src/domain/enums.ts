@@ -15,6 +15,12 @@ export enum AccountType {
   OTHER = 'OTHER',
 }
 
+export enum GoalStatus {
+  ACTIVE = 'ACTIVE',
+  COMPLETED = 'COMPLETED',
+  ARCHIVED = 'ARCHIVED',
+}
+
 export enum TabId {
   RESUMEN = 'resumen',
   INGRESOS = 'ingresos',
@@ -51,6 +57,7 @@ export enum ExpenseCategory {
   SUSCRIPCIONES = 'SUSCRIPCIONES',
   MASCOTAS = 'MASCOTAS',
   DEUDAS = 'DEUDAS',
+  OTROS = 'OTROS',
 }
 
 export enum ModalId {

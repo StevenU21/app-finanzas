@@ -79,9 +79,11 @@ describe('stateSanitizer', () => {
     expect(sanitized?.variableIncomes[0]?.detail).toBe('Venta');
     expect(sanitized?.variableIncomes[0]?.amountNio).toBe('0.0000');
     expect(sanitized?.variableIncomes[0]?.category).toBe(IncomeCategory.OTROS);
-    expect(sanitized?.dailyExpenses).toHaveLength(1);
-    expect(sanitized?.dailyExpenses[0]?.detail).toBe('Almuerzo');
-    expect(sanitized?.dailyExpenses[0]?.accountAmount).toBe('220.0000');
+    expect(sanitized?.dailyExpenses).toHaveLength(2);
+    expect(sanitized?.dailyExpenses[0]?.detail).toBe('Invalido');
+    expect(sanitized?.dailyExpenses[0]?.category).toBe(ExpenseCategory.OTROS);
+    expect(sanitized?.dailyExpenses[1]?.detail).toBe('Almuerzo');
+    expect(sanitized?.dailyExpenses[1]?.accountAmount).toBe('220.0000');
   });
 
   it('sanitizeLedgerData cleans corrupted goals, contributions, and preserves raw XSS strings for UI escaping', () => {
@@ -147,7 +149,9 @@ describe('stateSanitizer', () => {
     expect(goal.name).toBe('Fondo Emergencia');
     expect(goal.targetNio).toBe('0.0000');
     expect(goal.monthlyNio).toBe('0.0000');
-    expect(goal.savedNio).toBe('250.5000');
+    // Saved amount is clamped strictly to target (0) instead of allowing saved > target
+    expect(goal.savedNio).toBe('0.0000');
+    expect(goal.initialSavedNative).toBe('0.0000');
     expect(goal.originalCurrency).toBe(CurrencyCode.USD);
     expect(goal.originalTarget).toBe('500');
     expect(goal.originalMonthly).toBeUndefined();
@@ -212,5 +216,74 @@ describe('stateSanitizer', () => {
     expect(v3?.dailyExpenses).toHaveLength(2);
     expect(v3?.dailyExpenses[0]?.detail).toBe('Internet');
     expect(v3?.dailyExpenses[1]?.detail).toBe('Café');
+  });
+
+  it('reconciles goal savedNio against contributions/target, uses preferredFallbackRate, filters zero-dest transfers, and auto-unarchives non-zero accounts', () => {
+    const validIso = '2026-11-12T09:00:00.000Z';
+    const sanitized = sanitizeLedgerData(
+      {
+        schemaVersion: 4,
+        accounts: [
+          {
+            id: 'acc-usd',
+            name: 'Banco $',
+            type: 'BANK',
+            currency: CurrencyCode.USD,
+            initialBalanceNative: '50',
+            isArchived: true,
+            createdAt: validIso,
+            updatedAt: validIso,
+          },
+        ],
+        transfers: [
+          {
+            id: 'trf-zero-dest',
+            fromAccountId: 'acc-usd',
+            toAccountId: 'acc-usd-2',
+            fromAmountNative: '1',
+            toAmountNative: '0',
+            occurredAt: validIso,
+          },
+        ],
+        variableIncomes: [
+          {
+            id: 'vi-legacy-usd',
+            accountId: 'acc-usd',
+            detail: 'Pago USD sin accountAmount',
+            amountNio: '400.0000',
+            category: IncomeCategory.FREELANCE,
+            occurredAt: validIso,
+          },
+        ],
+        dailyExpenses: [],
+        goals: [
+          {
+            id: 'g-reconcile',
+            name: 'Meta',
+            targetNio: '1000',
+            monthlyNio: '200',
+            savedNio: '50', // Corrupted: lower than sum of contributions (400)
+            contributions: [
+              { id: 'c1', accountId: 'acc-usd', accountAmount: '10', amountNio: '400', createdAt: validIso },
+            ],
+            createdAt: validIso,
+            updatedAt: validIso,
+          },
+        ],
+        updatedAt: validIso,
+      },
+      '40',
+    );
+
+    expect(sanitized).not.toBeNull();
+    // Preferred fallback rate (40) is applied instead of hardcoded 36.6243 => 400 / 40 = 10.0000 USD
+    expect(sanitized?.variableIncomes[0]?.accountAmount).toBe('10.0000');
+    // Archived account with non-zero balance is automatically unarchived so funds are never hidden
+    expect(sanitized?.accounts[0]?.isArchived).toBe(false);
+    // Goal savedNio reconciles up to sum(contributions) = 400.0000
+    expect(sanitized?.goals[0]?.savedNio).toBe('400.0000');
+    expect(sanitized?.goals[0]?.initialSavedNative).toBe('0.0000');
+    // Zero-destination transfers are filtered out
+    expect(sanitized?.transfers).toHaveLength(0);
   });
 });

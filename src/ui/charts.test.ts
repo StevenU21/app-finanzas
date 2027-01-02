@@ -104,6 +104,19 @@ describe('SVG Charts', () => {
     expect(svg).toContain('20.5k');
     expect(svg).toContain('Nov');
     expect(svg).not.toMatch(/NaN|Infinity/);
+
+    const millionSeries: readonly MonthlyIncomeComparisonPoint[] = [
+      {
+        monthKey: mk('2026-11'),
+        shortLabel: 'Nov',
+        fullLabel: 'Noviembre 2026',
+        totalNio: nio('1500000'),
+        transactionCount: 1,
+      },
+    ];
+    const millionSvg = buildIncomeColumnChartSvg(millionSeries, mk('2026-11'), CurrencyCode.NIO, BCN_RATE);
+    expect(millionSvg).toContain('1.5M');
+    expect(millionSvg).not.toContain('1500.0k');
   });
 
   it('renders expense category donut chart, handles empty/zero totals, and compacts large amounts', () => {

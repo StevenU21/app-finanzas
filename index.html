@@ -479,6 +479,20 @@
                 <div id="goals-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
                     <!-- Renderizado dinámico -->
                 </div>
+
+                <!-- Metas archivadas (solo visible si existe alguna) -->
+                <div id="goals-archived-section" class="hidden bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
+                    <div class="space-y-0.5">
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                            <i data-lucide="archive" class="w-4 h-4 text-slate-500"></i>
+                            <span>Metas archivadas</span>
+                        </h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Sus abonos se conservan intactos en tus cuentas e historial.</p>
+                    </div>
+                    <div id="goals-archived-list">
+                        <!-- Renderizado dinámico -->
+                    </div>
+                </div>
             </section>
 
             <!-- ==========================================

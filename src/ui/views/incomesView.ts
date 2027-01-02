@@ -336,8 +336,12 @@ export class IncomesView implements AppView {
       case 'delete-variable-income': {
         const id = el.dataset.id;
         if (id) {
-          const previousState = ctx.getState();
-          const result = IncomeService.deleteVariableIncome(previousState, id);
+          const state = ctx.getState();
+          const deletedItem = state.variableIncomes.find((item) => item.id === id);
+          if (!deletedItem) {
+            return true;
+          }
+          const result = IncomeService.deleteVariableIncome(state, id);
           if (!result.ok) {
             ctx.showToast(result.error, true);
             return true;
@@ -347,7 +351,12 @@ export class IncomesView implements AppView {
           ctx.refreshShell();
           ctx.renderActiveView();
           ctx.showUndoToast('Ingreso eliminado', () => {
-            ctx.commitState(previousState);
+            const restored = IncomeService.restoreVariableIncome(ctx.getState(), deletedItem);
+            if (!restored.ok) {
+              ctx.showToast(restored.error, true);
+              return;
+            }
+            ctx.commitState(restored.value);
             ctx.markViewsDirty();
             ctx.refreshShell();
             ctx.renderActiveView();

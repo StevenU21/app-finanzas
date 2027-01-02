@@ -377,4 +377,108 @@ describe('AccountService - Multicurrency Accounts, Transfers & Non-Overdraft', (
     const restored = unwrap(AccountService.unarchiveAccount(archivedRes.state, banpro.id, nowIso));
     expect(restored.accounts.find((a) => a.id === banpro.id)?.isArchived).toBe(false);
   });
+
+  it('rejects micro cross-currency transfers that would evaporate to 0.0000, blocks duplicate unarchive names, and supports safe restoreTransfer', () => {
+    const nowIso = iso('2027-01-10T12:00:00.000Z');
+    let state = createDefaultBudgetState(nowIso);
+
+    state = unwrap(
+      AccountService.addAccount(
+        state,
+        {
+          name: 'Lafise $',
+          type: AccountType.BANK,
+          currency: CurrencyCode.USD,
+          initialBalanceDisplay: '0',
+          exchangeRateNioPerUsd: '36.6243',
+        },
+        nowIso,
+      ),
+    );
+    const lafise = state.accounts.find((a) => a.name === 'Lafise $')!;
+
+    state = unwrap(
+      IncomeService.addVariableIncome(
+        state,
+        { accountId: DEFAULT_ACCOUNT_ID, detail: 'Fondo', amountDisplay: '100', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
+
+    // 0.001 NIO / 36.6243 rounds to 0.0000 USD => MUST be rejected so funds never evaporate
+    expect(
+      AccountService.addTransfer(
+        state,
+        { fromAccountId: DEFAULT_ACCOUNT_ID, toAccountId: lafise.id, amountDisplay: '0.001', occurredAtIso: nowIso },
+        nowIso,
+      ).ok,
+    ).toBe(false);
+
+    // Sub-precision amount (< 0.00005) => rejected
+    expect(
+      AccountService.addTransfer(
+        state,
+        { fromAccountId: DEFAULT_ACCOUNT_ID, toAccountId: lafise.id, amountDisplay: '0.00001', occurredAtIso: nowIso },
+        nowIso,
+      ).ok,
+    ).toBe(false);
+
+    // Duplicate active name on unarchive must be blocked
+    state = unwrap(
+      AccountService.addAccount(
+        state,
+        { name: 'Billetera', type: AccountType.CASH, currency: CurrencyCode.NIO, initialBalanceDisplay: '0' },
+        nowIso,
+      ),
+    );
+    const wallet1 = state.accounts.find((a) => a.name === 'Billetera')!;
+    state = unwrap(
+      IncomeService.addVariableIncome(
+        state,
+        { accountId: wallet1.id, detail: 'In', amountDisplay: '50', category: IncomeCategory.OTROS, occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
+    state = unwrap(
+      ExpenseService.addDailyExpense(
+        state,
+        { accountId: wallet1.id, detail: 'Out', amountDisplay: '50', category: ExpenseCategory.ALIMENTACION, occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
+    state = unwrap(AccountService.archiveOrDeleteAccount(state, wallet1.id, nowIso)).state;
+    // Create a new active account with the same name (case-insensitive)
+    state = unwrap(
+      AccountService.addAccount(
+        state,
+        { name: 'billetera', type: AccountType.CASH, currency: CurrencyCode.NIO, initialBalanceDisplay: '0' },
+        nowIso,
+      ),
+    );
+    expect(AccountService.unarchiveAccount(state, wallet1.id, nowIso).ok).toBe(false);
+
+    // restoreTransfer works on current state without overwriting concurrent preferences, and blocks overdraft
+    const trfRes = unwrap(
+      AccountService.addTransfer(
+        state,
+        { fromAccountId: DEFAULT_ACCOUNT_ID, toAccountId: lafise.id, amountDisplay: '73.2486', occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
+    const deletedState = unwrap(AccountService.deleteTransfer(trfRes.state, trfRes.transfer.id, nowIso));
+    const withDarkTheme = PreferencesService.setCurrency(deletedState, CurrencyCode.USD);
+    const restoredState = unwrap(AccountService.restoreTransfer(withDarkTheme, trfRes.transfer, nowIso));
+    expect(restoredState.displayCurrency).toBe(CurrencyCode.USD);
+    expect(restoredState.transfers).toHaveLength(1);
+
+    // Spending Efectivo down to 10 then attempting restoreTransfer of 73.2486 must fail
+    const spentDown = unwrap(
+      ExpenseService.addDailyExpense(
+        deletedState,
+        { accountId: DEFAULT_ACCOUNT_ID, detail: 'Compra', amountDisplay: '90', category: ExpenseCategory.ALIMENTACION, occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
+    expect(AccountService.restoreTransfer(spentDown, trfRes.transfer, nowIso).ok).toBe(false);
+  });
 });

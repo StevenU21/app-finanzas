@@ -68,6 +68,12 @@ export const EXPENSE_CATEGORY_STYLES: Readonly<Record<ExpenseCategory, CategoryV
     colorHex: '#64748b',
     badgeClass: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
   },
+  [ExpenseCategory.OTROS]: {
+    icon: 'receipt',
+    shortLabel: 'Otros',
+    colorHex: '#94a3b8',
+    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+  },
 };
 
 export const INCOME_CATEGORY_STYLES: Readonly<Record<IncomeCategory, CategoryVisualStyle>> = {

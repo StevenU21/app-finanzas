@@ -25,7 +25,12 @@ vi.mock('@capacitor/preferences', () => ({
   },
 }));
 
-import { LEDGER_STORAGE_KEY, LedgerRepository } from './ledgerRepository';
+import {
+  CORRUPT_LEDGER_QUARANTINE_KEY,
+  LEDGER_SIZE_WARNING_BYTES,
+  LEDGER_STORAGE_KEY,
+  LedgerRepository,
+} from './ledgerRepository';
 import { LEGACY_UNIFIED_STORAGE_KEY_V4 } from './storageTypes';
 
 describe('LedgerRepository', () => {
@@ -115,5 +120,54 @@ describe('LedgerRepository', () => {
     const recovered = await repo.save(ledger);
     expect(recovered.ok).toBe(true);
     expect(store.get(LEDGER_STORAGE_KEY)).toBeDefined();
+  });
+
+  it('quarantines corrupt JSON instead of silently overwriting primary storage', async () => {
+    const corruptBlob = '{"schemaVersion":4, "broken": [';
+    store.set(LEDGER_STORAGE_KEY, corruptBlob);
+
+    const repo = new LedgerRepository();
+    const loaded = await repo.load();
+
+    expect(repo.wasRecoveredFromCorruption()).toBe(true);
+    expect(store.get(CORRUPT_LEDGER_QUARANTINE_KEY)).toBe(corruptBlob);
+    expect(loaded.schemaVersion).toBe(4);
+  });
+
+  it('leaves primary corrupt blob untouched if quarantine write fails', async () => {
+    const corruptBlob = '{"schemaVersion":4, "broken": true';
+    store.set(LEDGER_STORAGE_KEY, corruptBlob);
+    failNextSet = true;
+
+    const repo = new LedgerRepository();
+    const loaded = await repo.load();
+
+    expect(repo.wasRecoveredFromCorruption()).toBe(true);
+    expect(store.get(LEDGER_STORAGE_KEY)).toBe(corruptBlob);
+    expect(loaded.schemaVersion).toBe(4);
+  });
+
+  it('flags approaching storage limit when serialized ledger exceeds warning threshold', async () => {
+    const repo = new LedgerRepository();
+    const hugeNote = 'x'.repeat(LEDGER_SIZE_WARNING_BYTES + 1024);
+    const ledger = {
+      ...createDefaultLedgerData(iso('2026-11-10T12:00:00.000Z')),
+      dailyExpenses: [
+        {
+          id: 'd-big',
+          accountId: 'acc-cash-default',
+          accountAmount: '10.0000',
+          detail: hugeNote,
+          amountNio: '10.0000' as import('../domain/dtos').NioDecimalString,
+          category: ExpenseCategory.OTROS,
+          occurredAt: iso('2026-11-10T12:00:00.000Z'),
+          createdAt: iso('2026-11-10T12:00:00.000Z'),
+          updatedAt: iso('2026-11-10T12:00:00.000Z'),
+        },
+      ],
+    };
+
+    await repo.save(ledger);
+    expect(repo.isApproachingStorageLimit()).toBe(true);
   });
 });

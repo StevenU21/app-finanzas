@@ -331,13 +331,22 @@ export class ExpensesView implements AppView {
       case 'delete-daily-expense': {
         const id = el.dataset.id;
         if (id) {
-          const previousState = ctx.getState();
-          ctx.commitState(ExpenseService.deleteDailyExpense(previousState, id));
+          const state = ctx.getState();
+          const deletedItem = state.dailyExpenses.find((item) => item.id === id);
+          if (!deletedItem) {
+            return true;
+          }
+          ctx.commitState(ExpenseService.deleteDailyExpense(state, id));
           ctx.markViewsDirty();
           ctx.refreshShell();
           ctx.renderActiveView();
           ctx.showUndoToast('Gasto eliminado', () => {
-            ctx.commitState(previousState);
+            const restored = ExpenseService.restoreDailyExpense(ctx.getState(), deletedItem);
+            if (!restored.ok) {
+              ctx.showToast(restored.error, true);
+              return;
+            }
+            ctx.commitState(restored.value);
             ctx.markViewsDirty();
             ctx.refreshShell();
             ctx.renderActiveView();

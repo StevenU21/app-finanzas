@@ -241,7 +241,7 @@ export function renderExpenseAnalyticsDashboardHtml(
           <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Gastos por Categoría</h2>
           <button type="button" data-action="toggle-zero-categories"
             class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">
-            ${showZeroCategories ? 'Ocultar en 0' : 'Ver todas (10)'}
+            ${showZeroCategories ? 'Ocultar en 0' : `Ver todas (${dashboard.categories.length})`}
           </button>
         </div>
 
@@ -418,7 +418,7 @@ export function renderIncomeAnalyticsDashboardHtml(
           <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Ingresos por Categoría</h2>
           <button type="button" data-action="toggle-zero-categories"
             class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">
-            ${showZeroCategories ? 'Ocultar en 0' : 'Ver todas (7)'}
+            ${showZeroCategories ? 'Ocultar en 0' : `Ver todas (${dashboard.categories.length})`}
           </button>
         </div>
 

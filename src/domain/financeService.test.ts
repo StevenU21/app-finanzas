@@ -5,7 +5,7 @@ import { BudgetSummaryService } from './budgetSummaryService';
 import { CATEGORY_META_MAP, EXPENSE_CATEGORIES } from './categories';
 import { toIsoTimestamp, tryParseIsoTimestamp } from './dateUtils';
 import { createDefaultBudgetState, DEFAULT_ACCOUNT_ID, type IsoTimestampString } from './dtos';
-import { AccountType, CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
+import { AccountType, CurrencyCode, ExpenseCategory, GoalStatus, IncomeCategory, ThemeMode } from './enums';
 import { ExpenseService } from './expenseService';
 import { GoalService } from './goalService';
 import { INCOME_CATEGORIES, INCOME_CATEGORY_META_MAP } from './incomeCategories';
@@ -89,6 +89,23 @@ describe('MoneyService', () => {
 
     const newRate = new Decimal('40');
     expect(MoneyService.formatDisplay(baseNio, CurrencyCode.USD, newRate)).toBe('$ 91.56');
+  });
+
+  it('distinguishes decimal commas from thousands separators and formats millions as M', () => {
+    expect(MoneyService.parseDecimal('12,50').toFixed(2)).toBe('12.50');
+    expect(MoneyService.parseDecimal('12,5').toFixed(2)).toBe('12.50');
+    expect(MoneyService.parseDecimal('36,6243').toFixed(4)).toBe('36.6243');
+    expect(MoneyService.parseDecimal('0,500').toFixed(3)).toBe('0.500');
+    expect(MoneyService.parseDecimal('1.234,56').toFixed(2)).toBe('1234.56');
+    expect(MoneyService.parseDecimal('1,234.56').toFixed(2)).toBe('1234.56');
+    expect(MoneyService.parseDecimal('1,000').toFixed(2)).toBe('1000.00');
+    expect(MoneyService.parseDecimal('1,234,567').toFixed(0)).toBe('1234567');
+    expect(MoneyService.tryParseNonNegative('1,2,3')).toBeNull();
+    expect(MoneyService.tryParseNonNegative('-12,50')).toBeNull();
+
+    expect(MoneyService.formatNative('1500000', CurrencyCode.NIO, true)).toBe('C$ 1.5M');
+    expect(MoneyService.formatNative('1250000', CurrencyCode.USD, true)).toBe('$ 1.3M');
+    expect(MoneyService.formatNative('125000', CurrencyCode.NIO, true)).toBe('C$ 125.0k');
   });
 });
 
@@ -498,5 +515,174 @@ describe('Split Domain Services', () => {
     for (const cat of INCOME_CATEGORIES) {
       expect(INCOME_CATEGORY_META_MAP[cat.code]).toEqual(cat);
     }
+  });
+
+  it('prevents phantom refunds when archiving completed goals, blocks refund into archived accounts, and preserves USD goal targets across rate changes', () => {
+    const refNow = new Date(2027, 0, 10, 12, 0, 0);
+    const nowIso = toIsoTimestamp(refNow);
+    let state = createDefaultBudgetState(nowIso);
+
+    state = unwrap(
+      AccountService.addAccount(
+        state,
+        {
+          name: 'Ahorro $',
+          type: AccountType.SAVINGS,
+          currency: CurrencyCode.USD,
+          initialBalanceDisplay: '1000',
+          exchangeRateNioPerUsd: '36.6243',
+        },
+        nowIso,
+      ),
+    );
+    const usdAcc = state.accounts.find((a) => a.name === 'Ahorro $')!;
+
+    // Create a $1,000 USD goal while displayCurrency is USD
+    state = PreferencesService.setCurrency(state, CurrencyCode.USD);
+    state = unwrap(
+      GoalService.addGoal(
+        state,
+        { name: 'Laptop', targetDisplay: '1000', monthlyDisplay: '300', savedDisplay: '0' },
+        nowIso,
+      ),
+    );
+    const goal = state.goals[0]!;
+    expect(goal.currency).toBe(CurrencyCode.USD);
+    expect(goal.targetNative).toBe('1000.0000');
+    expect(goal.status).toBe(GoalStatus.ACTIVE);
+
+    // Rate changes to 40: USD goal target MUST remain exactly $1,000 (not shrink!)
+    state = unwrap(PreferencesService.setExchangeRate(state, '40'));
+    const totalsAfterRateChange = GoalService.getGoalNativeTotals(state.goals[0]!);
+    expect(totalsAfterRateChange.targetNative.toFixed(2)).toBe('1000.00');
+
+    // Editing monthly plan must NOT corrupt originalCurrency or recordedExchangeRate
+    state = unwrap(GoalService.updateGoalMonthly(state, goal.id, '400', nowIso));
+    expect(state.goals[0]?.monthlyNative).toBe('400.0000');
+    expect(state.goals[0]?.originalCurrency).toBe(CurrencyCode.USD);
+    expect(state.goals[0]?.recordedExchangeRate).toBe('36.6243');
+
+    // Contribute $900 -> remaining is $100 (< monthly $400), so plannedGoalsMonthly must cap at $100 * 40 = 4000 NIO
+    const contrib1 = unwrap(
+      GoalService.addContributionToGoal(
+        state,
+        { goalId: goal.id, accountId: usdAcc.id, amountDisplay: '900', occurredAtIso: 'bad-date' as unknown as IsoTimestampString },
+        nowIso,
+      ),
+    );
+    state = contrib1.state;
+    // Invalid date was sanitized to nowIso so account balance accurately deducts $900
+    expect(state.goals[0]?.contributions[0]?.createdAt).toBe(nowIso);
+    expect(AccountService.getAccountBalanceNative(state, usdAcc.id)?.toFixed(2)).toBe('100.00');
+
+    const summaryBeforeComplete = BudgetSummaryService.calculateSummary(state, refNow);
+    expect(summaryBeforeComplete.plannedGoalsMonthlyNio).toBe('4000.0000');
+
+    // Complete goal with remaining $100 -> account hits 0 and can be archived
+    state = unwrap(
+      GoalService.addContributionToGoal(
+        state,
+        { goalId: goal.id, accountId: usdAcc.id, amountDisplay: '100', occurredAtIso: nowIso },
+        nowIso,
+      ),
+    ).state;
+    expect(state.goals[0]?.status).toBe(GoalStatus.COMPLETED);
+    expect(AccountService.getAccountBalanceNative(state, usdAcc.id)?.toFixed(2)).toBe('0.00');
+
+    state = unwrap(AccountService.archiveOrDeleteAccount(state, usdAcc.id, nowIso)).state;
+    expect(state.accounts.find((a) => a.id === usdAcc.id)?.isArchived).toBe(true);
+
+    // Archiving completed goal MUST keep contributions intact (NO phantom $1,000 refund!)
+    const archivedGoalRes = unwrap(GoalService.archiveOrDeleteGoal(state, goal.id, nowIso));
+    expect(archivedGoalRes.deleted).toBe(false);
+    state = archivedGoalRes.state;
+    expect(state.goals[0]?.status).toBe(GoalStatus.ARCHIVED);
+    expect(AccountService.getAccountBalanceNative(state, usdAcc.id)?.toFixed(2)).toBe('0.00');
+    expect(BudgetSummaryService.calculateSummary(state, refNow).availableTotalNio).toBe('0.0000');
+
+    // Refunding a completed goal is strictly blocked
+    expect(GoalService.refundAndDeleteGoal(state, goal.id, nowIso).ok).toBe(false);
+
+    // Goal with 0 contributions deletes cleanly
+    state = unwrap(
+      GoalService.addGoal(
+        state,
+        { name: 'Temporal', targetDisplay: '100', monthlyDisplay: '', savedDisplay: '0' },
+        nowIso,
+      ),
+    );
+    const emptyGoal = state.goals.find((g) => g.name === 'Temporal')!;
+    const deletedEmpty = unwrap(GoalService.archiveOrDeleteGoal(state, emptyGoal.id, nowIso));
+    expect(deletedEmpty.deleted).toBe(true);
+    expect(deletedEmpty.state.goals.some((g) => g.id === emptyGoal.id)).toBe(false);
+  });
+
+  it('rejects sub-precision zero transactions, reconciles FX delta explicitly, and performs non-destructive inverse Undo', () => {
+    const refNow = new Date(2027, 0, 15, 12, 0, 0);
+    const nowIso = toIsoTimestamp(refNow);
+    let state = createDefaultBudgetState(nowIso);
+
+    // Sub-precision amounts (< 0.00005) are rejected before creating 0.0000 ghost rows
+    expect(
+      IncomeService.addVariableIncome(
+        state,
+        { detail: 'Polvo', amountDisplay: '0.00001', category: IncomeCategory.OTROS, occurredAtIso: nowIso },
+        nowIso,
+      ).ok,
+    ).toBe(false);
+
+    state = unwrap(
+      AccountService.addAccount(
+        state,
+        {
+          name: 'Banco $',
+          type: AccountType.BANK,
+          currency: CurrencyCode.USD,
+          initialBalanceDisplay: '100',
+        },
+        nowIso,
+      ),
+    );
+    const usdAcc = state.accounts.find((a) => a.name === 'Banco $')!;
+    state = unwrap(
+      IncomeService.addVariableIncome(
+        state,
+        { accountId: usdAcc.id, detail: 'Freelance', amountDisplay: '100', category: IncomeCategory.FREELANCE, occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
+    expect(
+      ExpenseService.addDailyExpense(
+        state,
+        { accountId: usdAcc.id, detail: 'Polvo', amountDisplay: '0.00001', category: ExpenseCategory.OTROS, occurredAtIso: nowIso },
+        nowIso,
+      ).ok,
+    ).toBe(false);
+
+    // Change global exchange rate from 36.6243 to 40 -> FX valuation delta reconciles accounting identity
+    state = unwrap(PreferencesService.setExchangeRate(state, '40'));
+    const summary = BudgetSummaryService.calculateSummary(state, refNow);
+    const reconciled = new Decimal(summary.initialBalancesNio)
+      .plus(summary.cumulativeIncomeNio)
+      .minus(summary.cumulativeExpensesNio)
+      .minus(summary.cumulativeGoalContributionsNio)
+      .plus(summary.fxValuationDeltaNio);
+    expect(reconciled.toFixed(4)).toBe(summary.availableTotalNio);
+    expect(new Decimal(summary.fxValuationDeltaNio).greaterThan(0)).toBe(true);
+
+    // Inverse-command Undo preserves concurrent preference changes and blocks overdrafts
+    state = unwrap(
+      ExpenseService.addDailyExpense(
+        state,
+        { accountId: usdAcc.id, detail: 'Teclado', amountDisplay: '50', category: ExpenseCategory.OTROS, occurredAtIso: nowIso },
+        nowIso,
+      ),
+    );
+    const expense = state.dailyExpenses[0]!;
+    const afterDelete = ExpenseService.deleteDailyExpense(state, expense.id, nowIso);
+    const withNewPrefs = PreferencesService.setTheme(afterDelete, ThemeMode.DARK);
+    const restored = unwrap(ExpenseService.restoreDailyExpense(withNewPrefs, expense, nowIso));
+    expect(restored.theme).toBe(ThemeMode.DARK);
+    expect(restored.dailyExpenses).toHaveLength(1);
   });
 });

@@ -165,7 +165,12 @@ export class AccountsView implements AppView {
       ctx.renderActiveView();
       const formatted = MoneyService.formatNative(info.transfer.fromAmountNative, info.fromCurrency);
       ctx.showUndoToast(`Trasladados ${formatted} (${info.fromAccountName} → ${info.toAccountName})`, () => {
-        ctx.commitState(previousState);
+        const undone = AccountService.deleteTransfer(ctx.getState(), info.transfer.id);
+        if (!undone.ok) {
+          ctx.showToast(undone.error, true);
+          return;
+        }
+        ctx.commitState(undone.value);
         ctx.markViewsDirty();
         ctx.refreshShell();
         ctx.renderActiveView();
@@ -382,8 +387,12 @@ export class AccountsView implements AppView {
         if (!id) {
           return true;
         }
-        const previousState = ctx.getState();
-        const result = AccountService.deleteTransfer(previousState, id);
+        const state = ctx.getState();
+        const deletedTransfer = state.transfers.find((tr) => tr.id === id);
+        if (!deletedTransfer) {
+          return true;
+        }
+        const result = AccountService.deleteTransfer(state, id);
         if (!result.ok) {
           ctx.showToast(result.error, true);
           return true;
@@ -393,7 +402,12 @@ export class AccountsView implements AppView {
         ctx.refreshShell();
         ctx.renderActiveView();
         ctx.showUndoToast('Traslado eliminado', () => {
-          ctx.commitState(previousState);
+          const restored = AccountService.restoreTransfer(ctx.getState(), deletedTransfer);
+          if (!restored.ok) {
+            ctx.showToast(restored.error, true);
+            return;
+          }
+          ctx.commitState(restored.value);
           ctx.markViewsDirty();
           ctx.refreshShell();
           ctx.renderActiveView();

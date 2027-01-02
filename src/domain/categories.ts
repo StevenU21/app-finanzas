@@ -16,6 +16,7 @@ export const EXPENSE_CATEGORIES: readonly CategoryMeta[] = [
   { code: ExpenseCategory.SUSCRIPCIONES, label: 'Suscripciones' },
   { code: ExpenseCategory.MASCOTAS, label: 'Mascotas' },
   { code: ExpenseCategory.DEUDAS, label: 'Deudas' },
+  { code: ExpenseCategory.OTROS, label: 'Otros Gastos' },
 ] as const;
 
 export const CATEGORY_META_MAP = Object.fromEntries(

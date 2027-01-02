@@ -8,6 +8,8 @@ import {
   type IsoTimestampString,
   type NioDecimalString,
 } from './dtos';
+import { CurrencyCode, GoalStatus } from './enums';
+import { GoalService } from './goalService';
 import { MoneyService } from './money';
 
 const ZERO = new Decimal(0);
@@ -15,6 +17,7 @@ const ZERO = new Decimal(0);
 export const BudgetSummaryService = {
   calculateSummary(state: BudgetState, now: Date = new Date()): BudgetSummary {
     const currentMonthKey = toLocalMonthKey(now);
+    const globalRate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
 
     let cumulativeIncome = ZERO;
     let totalIncome = ZERO;
@@ -48,11 +51,18 @@ export const BudgetSummaryService = {
     let totalGoalContributions = ZERO;
     let plannedGoalsMonthly = ZERO;
     for (const goal of state.goals) {
-      const saved = MoneyService.toNonNegativeDecimal(goal.savedNio);
-      const target = MoneyService.toNonNegativeDecimal(goal.targetNio);
-      if (saved.lessThan(target)) {
-        plannedGoalsMonthly = plannedGoalsMonthly.plus(MoneyService.toNonNegativeDecimal(goal.monthlyNio));
+      if (goal.status !== GoalStatus.ARCHIVED) {
+        const totals = GoalService.getGoalNativeTotals(goal);
+        if (!totals.completed && totals.remainingNative.greaterThan(0) && totals.monthlyNative.greaterThan(0)) {
+          // Never overestimate monthly commitment beyond what remains to complete the goal
+          const effectiveMonthlyNative = Decimal.min(totals.monthlyNative, totals.remainingNative);
+          const monthlyNioDec = MoneyService.parseDecimal(
+            MoneyService.toBaseNio(effectiveMonthlyNative, goal.currency, globalRate),
+          );
+          plannedGoalsMonthly = plannedGoalsMonthly.plus(monthlyNioDec);
+        }
       }
+
       for (const contrib of goal.contributions) {
         const monthKey = isoToLocalMonthKey(contrib.createdAt);
         if (monthKey === null) {
@@ -66,12 +76,29 @@ export const BudgetSummaryService = {
       }
     }
 
+    let initialBalancesNio = ZERO;
+    for (const account of state.accounts) {
+      const initNative = MoneyService.quantize(MoneyService.toNonNegativeDecimal(account.initialBalanceNative));
+      const effectiveRate = AccountService.getEffectiveRate(account, state);
+      const initNio =
+        account.currency === CurrencyCode.NIO ? initNative : MoneyService.quantize(initNative.times(effectiveRate));
+      initialBalancesNio = initialBalancesNio.plus(initNio);
+    }
+
     // Derived directly from native account balances converted with each account's effective rate
     const accountBalances = AccountService.calculateAccountBalances(state);
     const availableTotal = accountBalances.reduce(
       (sum, entry) => sum.plus(MoneyService.parseDecimal(entry.balanceNio)),
       ZERO,
     );
+
+    // Explicit FX valuation reconciliation:
+    // initialBalancesNio + cumulativeIncome - cumulativeExpenses - cumulativeGoalContributions + fxValuationDelta === availableTotal
+    const historicalNetNio = initialBalancesNio
+      .plus(cumulativeIncome)
+      .minus(cumulativeExpenses)
+      .minus(cumulativeGoalContributions);
+    const fxValuationDelta = MoneyService.quantize(availableTotal.minus(historicalNetNio));
 
     const totalOutflow = totalDailyExpenses.plus(totalGoalContributions);
     const monthlyRemaining = totalIncome.minus(totalOutflow);
@@ -98,9 +125,11 @@ export const BudgetSummaryService = {
     }
 
     return {
+      initialBalancesNio: MoneyService.toBaseNioString(initialBalancesNio),
       cumulativeIncomeNio: MoneyService.toBaseNioString(cumulativeIncome),
       cumulativeExpensesNio: MoneyService.toBaseNioString(cumulativeExpenses),
       cumulativeGoalContributionsNio: MoneyService.toBaseNioString(cumulativeGoalContributions),
+      fxValuationDeltaNio: MoneyService.toBaseNioString(fxValuationDelta),
       availableTotalNio: MoneyService.toBaseNioString(availableTotal),
       isTotalNegative: availableTotal.isNegative(),
       totalIncomeNio: MoneyService.toBaseNioString(totalIncome),

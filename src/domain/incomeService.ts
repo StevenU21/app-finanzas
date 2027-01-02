@@ -20,7 +20,8 @@ export const IncomeService = {
       return fail('Selecciona una categoría válida.');
     }
     const parsedAmount = MoneyService.tryParseNonNegative(dto.amountDisplay);
-    if (!parsedAmount || parsedAmount.lessThanOrEqualTo(0)) {
+    const quantizedAmount = parsedAmount ? MoneyService.quantize(parsedAmount) : null;
+    if (!quantizedAmount || quantizedAmount.lessThanOrEqualTo(0)) {
       return fail('El monto debe ser mayor que cero.');
     }
 
@@ -31,19 +32,22 @@ export const IncomeService = {
     const account = accRes.value;
     const effectiveRateStr = AccountService.getEffectiveRateString(account, state);
     const effectiveRate = MoneyService.parseDecimal(effectiveRateStr);
-    const amountNio = MoneyService.toBaseNio(parsedAmount, account.currency, effectiveRate);
+    const amountNio = MoneyService.toBaseNio(quantizedAmount, account.currency, effectiveRate);
+    if (MoneyService.parseDecimal(amountNio).lessThanOrEqualTo(0)) {
+      return fail('El monto es demasiado pequeño para registrar.');
+    }
     const occurredAt = tryParseIsoTimestamp(dto.occurredAtIso) ?? nowIso;
 
     const newItem: VariableIncomeItem = {
       id: createDomainId('vinc'),
       accountId: account.id,
-      accountAmount: parsedAmount.toFixed(4),
+      accountAmount: MoneyService.toNativeDecimalString(quantizedAmount),
       detail: trimmedDetail,
       amountNio,
       category: dto.category,
       occurredAt,
       originalCurrency: account.currency,
-      originalAmount: formatOriginDecimal(parsedAmount),
+      originalAmount: formatOriginDecimal(quantizedAmount),
       recordedExchangeRate: effectiveRateStr,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -83,5 +87,24 @@ export const IncomeService = {
     }
 
     return ok(candidateState);
+  },
+
+  restoreVariableIncome(
+    state: BudgetState,
+    item: VariableIncomeItem,
+    nowIso: IsoTimestampString = toIsoTimestamp(),
+  ): DomainResult<BudgetState> {
+    if (state.variableIncomes.some((v) => v.id === item.id)) {
+      return fail('Este ingreso ya existe.');
+    }
+    const accRes = AccountService.resolveActiveAccount(state, item.accountId);
+    if (!accRes.ok) {
+      return accRes;
+    }
+    return ok({
+      ...state,
+      variableIncomes: [...state.variableIncomes, { ...item, updatedAt: nowIso }],
+      updatedAt: nowIso,
+    });
   },
 };

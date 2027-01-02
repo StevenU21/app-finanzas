@@ -17,6 +17,9 @@ function formatCompactChartValue(baseNio: Decimal, currency: CurrencyCode, rate:
     return '0';
   }
   const converted = MoneyService.fromBaseNio(baseNio, currency, rate);
+  if (converted.greaterThanOrEqualTo(1_000_000)) {
+    return `${converted.div(1_000_000).toDecimalPlaces(1, Decimal.ROUND_HALF_UP).toFixed(1)}M`;
+  }
   if (converted.greaterThanOrEqualTo(1000)) {
     return `${converted.div(1000).toDecimalPlaces(1, Decimal.ROUND_HALF_UP).toFixed(1)}k`;
   }

@@ -11,6 +11,7 @@ import {
   type MonthKey,
 } from '../domain/dtos';
 import { CurrencyCode, ModalId, TabId, ThemeMode } from '../domain/enums';
+import { GoalService } from '../domain/goalService';
 import { MoneyService } from '../domain/money';
 import { PreferencesService } from '../domain/preferencesService';
 import { syncAndroidStatusBarTheme } from '../native/androidBridge';
@@ -141,6 +142,10 @@ export class AppController {
       return true;
     }
     return this.navigation.handleHardwareBack();
+  }
+
+  showStartupWarning(message: string): void {
+    this.toast.show(message, true);
   }
 
   private markViewsDirty(tabs: readonly TabId[] = TAB_ORDER): void {
@@ -283,7 +288,7 @@ export class AppController {
 
     const incomesCount = currentMonthVarIncomeCount;
     const expensesCount = currentMonthDailyCount;
-    const goalsCount = this.state.goals.length;
+    const goalsCount = GoalService.getActiveGoals(this.state).length;
 
     const applyCountBadge = (selector: string, count: number) => {
       document.querySelectorAll<HTMLElement>(selector).forEach((el) => {

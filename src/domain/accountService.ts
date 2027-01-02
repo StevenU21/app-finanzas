@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { isoToLocalMonthKey, toIsoTimestamp, tryParseIsoTimestamp } from './dateUtils';
+import { toIsoTimestamp, tryParseIsoTimestamp } from './dateUtils';
 import {
   DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
   type AccountBalanceSummary,
@@ -145,72 +145,67 @@ export const AccountService = {
     const accMap = new Map<string, { balance: Decimal; hasTransactions: boolean }>();
     for (const acc of state.accounts) {
       accMap.set(acc.id, {
-        balance: MoneyService.toNonNegativeDecimal(acc.initialBalanceNative),
+        balance: MoneyService.quantize(MoneyService.toNonNegativeDecimal(acc.initialBalanceNative)),
         hasTransactions: false,
       });
     }
 
     for (const inc of state.variableIncomes) {
-      if (isoToLocalMonthKey(inc.occurredAt) === null) {
-        continue;
-      }
       const entry = accMap.get(inc.accountId);
       if (entry) {
-        entry.balance = entry.balance.plus(MoneyService.toNonNegativeDecimal(inc.accountAmount));
+        entry.balance = entry.balance.plus(MoneyService.quantize(MoneyService.toNonNegativeDecimal(inc.accountAmount)));
         entry.hasTransactions = true;
       }
     }
 
     for (const exp of state.dailyExpenses) {
-      if (isoToLocalMonthKey(exp.occurredAt) === null) {
-        continue;
-      }
       const entry = accMap.get(exp.accountId);
       if (entry) {
-        entry.balance = entry.balance.minus(MoneyService.toNonNegativeDecimal(exp.accountAmount));
+        entry.balance = entry.balance.minus(MoneyService.quantize(MoneyService.toNonNegativeDecimal(exp.accountAmount)));
         entry.hasTransactions = true;
       }
     }
 
     for (const goal of state.goals) {
       for (const contrib of goal.contributions) {
-        if (isoToLocalMonthKey(contrib.createdAt) === null) {
-          continue;
-        }
         const entry = accMap.get(contrib.accountId);
         if (entry) {
-          entry.balance = entry.balance.minus(MoneyService.toNonNegativeDecimal(contrib.accountAmount));
+          entry.balance = entry.balance.minus(
+            MoneyService.quantize(MoneyService.toNonNegativeDecimal(contrib.accountAmount)),
+          );
           entry.hasTransactions = true;
         }
       }
     }
 
     for (const tr of state.transfers) {
-      if (isoToLocalMonthKey(tr.occurredAt) === null) {
-        continue;
-      }
       const fromEntry = accMap.get(tr.fromAccountId);
       if (fromEntry) {
-        fromEntry.balance = fromEntry.balance.minus(MoneyService.toNonNegativeDecimal(tr.fromAmountNative));
+        fromEntry.balance = fromEntry.balance.minus(
+          MoneyService.quantize(MoneyService.toNonNegativeDecimal(tr.fromAmountNative)),
+        );
         fromEntry.hasTransactions = true;
       }
       const toEntry = accMap.get(tr.toAccountId);
       if (toEntry) {
-        toEntry.balance = toEntry.balance.plus(MoneyService.toNonNegativeDecimal(tr.toAmountNative));
+        toEntry.balance = toEntry.balance.plus(
+          MoneyService.quantize(MoneyService.toNonNegativeDecimal(tr.toAmountNative)),
+        );
         toEntry.hasTransactions = true;
       }
     }
 
     return state.accounts.map((account) => {
       const entry = accMap.get(account.id) ?? { balance: ZERO, hasTransactions: false };
+      const quantizedBalance = MoneyService.quantize(entry.balance);
       const effectiveRateStr = this.getEffectiveRateString(account, state);
       const effectiveRate = MoneyService.parseDecimal(effectiveRateStr);
       const balanceNio = MoneyService.toBaseNioString(
-        account.currency === CurrencyCode.NIO ? entry.balance : entry.balance.times(effectiveRate),
+        account.currency === CurrencyCode.NIO ? quantizedBalance : quantizedBalance.times(effectiveRate),
       );
       return {
         account,
-        balanceNative: entry.balance.toFixed(4),
+        balanceNative: MoneyService.toNativeDecimalString(quantizedBalance),
         balanceNio,
         effectiveRate: effectiveRateStr,
         hasTransactions: entry.hasTransactions,
@@ -247,10 +242,11 @@ export const AccountService = {
     }
 
     const rawInitial = dto.initialBalanceDisplay.trim();
-    const initialDec = rawInitial === '' ? ZERO : MoneyService.tryParseNonNegative(rawInitial);
-    if (!initialDec) {
+    const parsedInitial = rawInitial === '' ? ZERO : MoneyService.tryParseNonNegative(rawInitial);
+    if (!parsedInitial) {
       return fail('El saldo inicial debe ser un número mayor o igual a cero.');
     }
+    const initialDec = MoneyService.quantize(parsedInitial);
 
     const rateResult = parseOptionalPositiveRate(dto.exchangeRateNioPerUsd);
     if (!rateResult.ok) {
@@ -262,7 +258,7 @@ export const AccountService = {
       name: trimmedName,
       type: dto.type,
       currency: dto.currency,
-      initialBalanceNative: initialDec.toFixed(4),
+      initialBalanceNative: MoneyService.toNativeDecimalString(initialDec),
       ...(rateResult.value !== undefined ? { exchangeRateNioPerUsd: rateResult.value } : {}),
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -300,10 +296,11 @@ export const AccountService = {
     }
 
     const rawInitial = dto.initialBalanceDisplay.trim();
-    const initialDec = rawInitial === '' ? ZERO : MoneyService.tryParseNonNegative(rawInitial);
-    if (!initialDec) {
+    const parsedInitial = rawInitial === '' ? ZERO : MoneyService.tryParseNonNegative(rawInitial);
+    if (!parsedInitial) {
       return fail('El saldo inicial debe ser un número mayor o igual a cero.');
     }
+    const initialDec = MoneyService.quantize(parsedInitial);
 
     const rateResult = parseOptionalPositiveRate(dto.exchangeRateNioPerUsd);
     if (!rateResult.ok) {
@@ -314,7 +311,7 @@ export const AccountService = {
       ...existing,
       name: trimmedName,
       type: dto.type,
-      initialBalanceNative: initialDec.toFixed(4),
+      initialBalanceNative: MoneyService.toNativeDecimalString(initialDec),
       exchangeRateNioPerUsd: rateResult.value,
       updatedAt: nowIso,
     };
@@ -396,6 +393,14 @@ export const AccountService = {
     if (!target) {
       return fail('No se encontró la cuenta seleccionada.');
     }
+    const duplicate = this.getActiveAccounts(state).some(
+      (acc) => acc.id !== id && acc.name.toLowerCase() === target.name.toLowerCase(),
+    );
+    if (duplicate) {
+      return fail(
+        `Ya existe una cuenta activa llamada "${target.name}". Renombra la cuenta activa antes de reactivar esta.`,
+      );
+    }
     const nextAccount: AccountItem = {
       ...target,
       isArchived: false,
@@ -429,12 +434,13 @@ export const AccountService = {
     }
 
     const parsedAmount = MoneyService.tryParseNonNegative(dto.amountDisplay);
-    if (!parsedAmount || parsedAmount.lessThanOrEqualTo(0)) {
+    const quantizedFrom = parsedAmount ? MoneyService.quantize(parsedAmount) : ZERO;
+    if (!parsedAmount || quantizedFrom.lessThanOrEqualTo(0)) {
       return fail('Ingresa un monto mayor que cero para trasladar.');
     }
 
-    const available = this.getAccountBalanceNative(state, fromAcc.id) ?? ZERO;
-    if (parsedAmount.greaterThan(available)) {
+    const available = MoneyService.quantize(this.getAccountBalanceNative(state, fromAcc.id) ?? ZERO);
+    if (quantizedFrom.greaterThan(available)) {
       return fail(
         `Fondos insuficientes en "${fromAcc.name}". Disponible: ${MoneyService.formatNative(available, fromAcc.currency)}.`,
       );
@@ -442,7 +448,7 @@ export const AccountService = {
 
     const isCrossCurrency = fromAcc.currency !== toAcc.currency;
     let exchangeRateUsed: string | undefined;
-    let toAmountDec = parsedAmount;
+    let toAmountDec = quantizedFrom;
 
     if (isCrossCurrency) {
       const overrideTrimmed = dto.exchangeRateOverride?.trim() ?? '';
@@ -457,12 +463,17 @@ export const AccountService = {
         rateStr = this.resolveTransferRate(fromAcc, toAcc, state);
       }
       exchangeRateUsed = rateStr;
-      toAmountDec = this.convertTransferAmount(
-        parsedAmount,
-        fromAcc.currency,
-        toAcc.currency,
-        MoneyService.parseDecimal(rateStr),
+      toAmountDec = MoneyService.quantize(
+        this.convertTransferAmount(
+          quantizedFrom,
+          fromAcc.currency,
+          toAcc.currency,
+          MoneyService.parseDecimal(rateStr),
+        ),
       );
+      if (toAmountDec.lessThanOrEqualTo(0)) {
+        return fail('El monto convertido es demasiado pequeño para acreditar en la cuenta destino.');
+      }
     }
 
     const occurredAt = tryParseIsoTimestamp(dto.occurredAtIso) ?? nowIso;
@@ -472,8 +483,8 @@ export const AccountService = {
       id: createDomainId('trf'),
       fromAccountId: fromAcc.id,
       toAccountId: toAcc.id,
-      fromAmountNative: parsedAmount.toFixed(4),
-      toAmountNative: toAmountDec.toFixed(4),
+      fromAmountNative: MoneyService.toNativeDecimalString(quantizedFrom),
+      toAmountNative: MoneyService.toNativeDecimalString(toAmountDec),
       ...(exchangeRateUsed !== undefined ? { exchangeRateUsed } : {}),
       ...(trimmedNote ? { note: trimmedNote } : {}),
       occurredAt,
@@ -521,5 +532,35 @@ export const AccountService = {
     }
 
     return ok(candidateState);
+  },
+
+  restoreTransfer(
+    state: BudgetState,
+    transfer: TransferItem,
+    nowIso: IsoTimestampString = toIsoTimestamp(),
+  ): DomainResult<BudgetState> {
+    if (state.transfers.some((tr) => tr.id === transfer.id)) {
+      return fail('Este traslado ya existe.');
+    }
+    const fromRes = this.resolveActiveAccount(state, transfer.fromAccountId);
+    if (!fromRes.ok) {
+      return fromRes;
+    }
+    const toRes = this.resolveActiveAccount(state, transfer.toAccountId);
+    if (!toRes.ok) {
+      return toRes;
+    }
+    const required = MoneyService.quantize(MoneyService.toNonNegativeDecimal(transfer.fromAmountNative));
+    const available = MoneyService.quantize(this.getAccountBalanceNative(state, transfer.fromAccountId) ?? ZERO);
+    if (required.greaterThan(available)) {
+      return fail(
+        `No se puede restaurar el traslado: fondos insuficientes en "${fromRes.value.name}".`,
+      );
+    }
+    return ok({
+      ...state,
+      transfers: [...state.transfers, transfer],
+      updatedAt: nowIso,
+    });
   },
 };
