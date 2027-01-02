@@ -5,6 +5,7 @@ import { ThemeMode } from '../../domain/shared/enums';
 
 export interface AndroidBridgeHandlers {
   readonly handleBackButton: () => boolean;
+  readonly onAppStateChange?: (isActive: boolean) => void;
 }
 
 export async function syncAndroidStatusBarTheme(theme: ThemeMode): Promise<void> {
@@ -48,6 +49,12 @@ export async function initAndroidBridge(
         void App.minimizeApp();
       }
     });
+    if (handlers.onAppStateChange) {
+      const listener = handlers.onAppStateChange;
+      await App.addListener('appStateChange', ({ isActive }) => {
+        listener(isActive);
+      });
+    }
   } catch {
     // Ignore listener registration errors outside native runtime
   }

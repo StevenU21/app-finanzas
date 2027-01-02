@@ -1,6 +1,8 @@
 import type { BackupBundle } from '../../domain/ledger/entities';
-import { formatShortDateTime, toIsoTimestamp } from '../../domain/shared/dateUtils';
+import { formatShortDateTime } from '../../domain/shared/dateUtils';
 import { copyTextToClipboard, exportBackupFile } from '../../infrastructure/native/backupBridge';
+import { authenticateWithBiometrics } from '../../infrastructure/native/biometricBridge';
+import { toIsoTimestamp } from '../../domain/shared/dateUtils';
 import {
   BackupCodec,
   type BackupPreview,
@@ -249,6 +251,24 @@ export class SettingsView implements AppView {
               </div>
             </div>
 
+            <div id="security-lock-panel" class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3.5">
+              <div class="flex items-start justify-between gap-3">
+                <div class="space-y-1 min-w-0">
+                  <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <i data-lucide="lock" class="w-4 h-4 text-emerald-600 dark:text-emerald-400"></i>
+                    <span>Seguridad y Privacidad</span>
+                  </h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Protege el acceso a tus saldos con un PIN de 4 dígitos y huella biométrica opcional en Android.
+                  </p>
+                </div>
+                <span id="security-lock-badge" class="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  Desactivado
+                </span>
+              </div>
+              <div id="security-lock-actions" class="space-y-2.5 pt-1"></div>
+            </div>
+
             <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-rose-200/80 dark:border-rose-900/70 shadow-xs space-y-3">
               <div class="space-y-1">
                 <h3 class="text-sm font-bold text-rose-700 dark:text-rose-400 flex items-center gap-2">
@@ -297,10 +317,17 @@ export class SettingsView implements AppView {
       const counts = BackupCodec.buildStateSummaryCounts(ctx.getLedger());
       backupSummaryEl.innerHTML = renderBackupCurrentSummaryHtml(counts);
     }
+    this.renderSecurityPanel(ctx);
   }
 
   getActions(): Readonly<Record<string, ViewActionHandler>> {
     return {
+      'lock-app-now': (_el, ctx) => {
+        ctx.lockAppNow();
+      },
+      'toggle-biometric-lock': (_el, ctx) => {
+        void this.handleToggleBiometrics(ctx);
+      },
       'export-backup': (_el, ctx) => {
         void this.handleExportBackup(ctx);
       },
@@ -320,6 +347,112 @@ export class SettingsView implements AppView {
         this.handleConfirmImportBackup(ctx);
       },
     };
+  }
+
+  private renderSecurityPanel(ctx: AppViewContext): void {
+    const badgeEl = document.getElementById('security-lock-badge');
+    const actionsEl = document.getElementById('security-lock-actions');
+    if (!badgeEl || !actionsEl) {
+      return;
+    }
+
+    const config = ctx.getAppLockConfig();
+    const bioAvailable = ctx.isBiometricAvailable();
+
+    if (config.enabled) {
+      badgeEl.textContent = 'Activo';
+      badgeEl.className =
+        'shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70';
+
+      const bioHtml = bioAvailable
+        ? `<button type="button" data-action="toggle-biometric-lock" aria-pressed="${config.biometricsEnabled}"
+            class="w-full min-h-11 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="fingerprint" class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"></i>
+              <span class="text-xs font-bold text-slate-800 dark:text-slate-100">Desbloqueo biométrico</span>
+            </span>
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${
+              config.biometricsEnabled
+                ? 'bg-emerald-600 text-white'
+                : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+            }">${config.biometricsEnabled ? 'ON' : 'OFF'}</span>
+          </button>`
+        : `<p class="text-[11px] text-slate-400 flex items-center gap-1.5">
+            <i data-lucide="fingerprint" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Biometría disponible en la app Android con huella o rostro configurado.</span>
+          </p>`;
+
+      actionsEl.innerHTML = `
+        ${bioHtml}
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-action="open-pin-change"
+            class="min-h-10 px-3 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+            Cambiar PIN
+          </button>
+          <button type="button" data-action="lock-app-now"
+            class="min-h-10 px-3 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 text-white text-xs font-bold rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+            <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+            <span>Bloquear ahora</span>
+          </button>
+        </div>
+        <button type="button" data-action="open-pin-disable"
+          class="w-full min-h-9 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors cursor-pointer">
+          Desactivar bloqueo
+        </button>
+      `;
+    } else {
+      badgeEl.textContent = 'Desactivado';
+      badgeEl.className =
+        'shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+      actionsEl.innerHTML = `
+        <button type="button" data-action="open-pin-setup"
+          class="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-11 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-colors cursor-pointer">
+          <i data-lucide="lock" class="w-4 h-4"></i>
+          <span>Activar bloqueo con PIN</span>
+        </button>
+      `;
+    }
+  }
+
+  private async handleToggleBiometrics(ctx: AppViewContext): Promise<void> {
+    const config = ctx.getAppLockConfig();
+    if (!config.enabled || !ctx.isBiometricAvailable()) {
+      return;
+    }
+
+    if (config.biometricsEnabled) {
+      await ctx.updateAppLockConfig({
+        ...config,
+        biometricsEnabled: false,
+        updatedAt: toIsoTimestamp(),
+      });
+      ctx.showToast('Desbloqueo biométrico desactivado');
+      return;
+    }
+
+    ctx.setBiometricPromptInFlight(true);
+    try {
+      const result = await authenticateWithBiometrics({
+        title: 'Activar biometría',
+        subtitle: 'Confirma tu identidad para habilitar el desbloqueo biométrico',
+        negativeButtonText: 'Cancelar',
+      });
+      if (!result.verified) {
+        if (result.reason !== 'cancelled') {
+          ctx.showToast('No se pudo verificar la biometría.', true);
+        }
+        return;
+      }
+    } finally {
+      ctx.setBiometricPromptInFlight(false);
+    }
+
+    await ctx.updateAppLockConfig({
+      ...config,
+      biometricsEnabled: true,
+      updatedAt: toIsoTimestamp(),
+    });
+    ctx.showToast('Desbloqueo biométrico activado');
   }
 
   private async handleExportBackup(ctx: AppViewContext): Promise<void> {

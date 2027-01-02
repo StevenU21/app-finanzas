@@ -19,6 +19,7 @@ export const MODAL_REGISTRY: Readonly<Record<ModalId, ModalSpec>> = {
   [ModalId.TRANSFER]: { presentation: 'sheet' },
   [ModalId.EXCHANGE_RATE]: { presentation: 'sheet' },
   [ModalId.RESET]: { presentation: 'dialog' },
+  [ModalId.PIN_SETUP]: { presentation: 'dialog' },
 };
 
 const MODAL_ID_SET = new Set<string>(Object.keys(MODAL_REGISTRY));

@@ -90,9 +90,11 @@ export interface TransactionListConfig<C extends string, TItem extends Transacti
   readonly emptyIcon: AppIconName;
   readonly emptyNounPlural: string;
   readonly emptyHint: string;
+  readonly editAriaLabel: string;
   readonly deleteAriaLabel: string;
   readonly deletedToast: string;
   readonly filterAction: string;
+  readonly editAction: string;
   readonly deleteAction: string;
   readonly subviewAction: string;
   readonly toggleZeroCategoriesAction: string;
@@ -157,6 +159,8 @@ export function renderTransactionsListHtml(
     readonly emptyIcon: AppIconName;
     readonly emptyNounPlural: string;
     readonly emptyHint: string;
+    readonly editAction: string;
+    readonly editAriaLabel: string;
     readonly deleteAction: string;
     readonly deleteAriaLabel: string;
   },
@@ -203,11 +207,16 @@ export function renderTransactionsListHtml(
                         <p class="text-xs text-slate-400 truncate">${escapeHtml(item.categoryLabel)}${item.accountName ? ` · ${escapeHtml(item.accountName)}` : ''} · ${escapeHtml(item.formattedDate)}</p>
                       </div>
                     </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                      <span class="text-sm font-bold ${theme.rowAmountClass} tabular-nums">${theme.amountPrefix}${escapeHtml(item.formattedAmount)}</span>
+                    <div class="flex items-center gap-0.5 shrink-0">
+                      <span class="text-sm font-bold ${theme.rowAmountClass} tabular-nums mr-1">${theme.amountPrefix}${escapeHtml(item.formattedAmount)}</span>
+                      <button type="button" data-action="${opts.editAction}" data-id="${escapeHtml(item.id)}"
+                        aria-label="${escapeHtml(opts.editAriaLabel)}"
+                        class="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-100 dark:active:bg-slate-800 rounded-xl transition-colors cursor-pointer">
+                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                      </button>
                       <button type="button" data-action="${opts.deleteAction}" data-id="${escapeHtml(item.id)}"
                         aria-label="${escapeHtml(opts.deleteAriaLabel)}"
-                        class="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 active:text-rose-600 active:bg-rose-50 dark:active:bg-rose-950/60 rounded-xl transition-colors cursor-pointer">
+                        class="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 active:text-rose-600 active:bg-rose-50 dark:active:bg-rose-950/60 rounded-xl transition-colors cursor-pointer">
                         <i data-lucide="trash-2" class="w-4 h-4"></i>
                       </button>
                     </div>
@@ -367,6 +376,8 @@ export class TransactionListView<C extends string, TItem extends TransactionReco
         emptyIcon: cfg.emptyIcon,
         emptyNounPlural: cfg.emptyNounPlural,
         emptyHint: cfg.emptyHint,
+        editAction: cfg.editAction,
+        editAriaLabel: cfg.editAriaLabel,
         deleteAction: cfg.deleteAction,
         deleteAriaLabel: cfg.deleteAriaLabel,
       },

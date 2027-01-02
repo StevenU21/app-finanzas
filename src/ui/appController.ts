@@ -3,6 +3,12 @@ import { PreferencesService } from '../domain/preferences/preferencesService';
 import { toLocalMonthKey, tryParseMonthKey } from '../domain/shared/dateUtils';
 import { CurrencyCode, ThemeMode } from '../domain/shared/enums';
 import type { MonthKey } from '../domain/shared/types';
+import {
+  AUTO_LOCK_GRACE_MS,
+  AppLockRepository,
+  createDefaultAppLockConfig,
+  type AppLockConfig,
+} from '../infrastructure/storage/appLockRepository';
 import type { LedgerRepository } from '../infrastructure/storage/ledgerRepository';
 import type { PreferencesRepository } from '../infrastructure/storage/preferencesRepository';
 import { ActionDispatcher } from './actionDispatcher';
@@ -14,6 +20,7 @@ import {
 } from './domInteractions';
 import { ModalId, TabId } from './enums';
 import { renderIcons } from './icons';
+import { LockScreen } from './lockScreen';
 import { ModalManager } from './modalManager';
 import { AccountModal } from './modals/accountModal';
 import { ExchangeRateModal } from './modals/exchangeRateModal';
@@ -21,6 +28,7 @@ import { ExpenseModal } from './modals/expenseModal';
 import { GoalContributeModal } from './modals/goalContributeModal';
 import { GoalCreateModal } from './modals/goalCreateModal';
 import { IncomeModal } from './modals/incomeModal';
+import { PinSetupModal } from './modals/pinSetupModal';
 import { ResetModal } from './modals/resetModal';
 import { TransferModal } from './modals/transferModal';
 import { NavigationManager, TAB_ORDER } from './navigationManager';
@@ -39,12 +47,18 @@ import { SettingsView } from './views/settingsView';
 export class AppController {
   private lastKnownCurrentMonthKey: MonthKey = toLocalMonthKey(new Date());
   private dirtyViews = new Set<TabId>(TAB_ORDER);
+  private appLockConfig: AppLockConfig;
+  private readonly biometricAvailable: boolean;
+  private readonly appLockRepository: AppLockRepository;
+  private biometricPromptInFlight = false;
+  private backgroundedAtMs: number | null = null;
 
   private readonly store: AppStore;
   private readonly toast = new ToastManager();
   private readonly modals = new ModalManager();
   private readonly actions = new ActionDispatcher();
   private readonly navigation: NavigationManager;
+  private readonly lockScreen: LockScreen;
   private readonly views: Record<TabId, AppView>;
   private readonly modalControllers: readonly AppModal[];
   private readonly ctx: AppViewContext;
@@ -54,7 +68,25 @@ export class AppController {
     initialPreferences: DevicePreferences,
     ledgerRepository: LedgerRepository,
     preferencesRepository: PreferencesRepository,
+    initialAppLock: AppLockConfig = createDefaultAppLockConfig(),
+    biometricAvailable = false,
+    appLockRepository: AppLockRepository = new AppLockRepository(),
   ) {
+    this.appLockConfig = initialAppLock;
+    this.biometricAvailable = biometricAvailable;
+    this.appLockRepository = appLockRepository;
+
+    this.lockScreen = new LockScreen({
+      getConfig: () => this.appLockConfig,
+      isBiometricAvailable: () => this.biometricAvailable,
+      onBiometricPromptStateChange: (inFlight) => {
+        this.biometricPromptInFlight = inFlight;
+      },
+      onUnlock: () => {
+        this.backgroundedAtMs = null;
+      },
+    });
+
     this.store = new AppStore(initialLedger, initialPreferences, ledgerRepository, preferencesRepository, {
       onChange: (event) => this.handleStoreChange(event),
       onSaveError: (msg) => this.toast.show(msg, true),
@@ -78,6 +110,7 @@ export class AppController {
       new TransferModal(),
       new ExchangeRateModal(),
       new ResetModal(),
+      new PinSetupModal(),
     ];
 
     this.navigation = new NavigationManager((tab) => {
@@ -108,6 +141,15 @@ export class AppController {
       showToast: (message: string, isError = false) => this.toast.show(message, isError),
       showUndoToast: (message: string, onUndo: () => void) => this.toast.show(message, false, onUndo),
       resetAllFiltersAndMonth: () => this.resetAllFiltersAndMonth(),
+      getAppLockConfig: () => this.appLockConfig,
+      isBiometricAvailable: () => this.biometricAvailable,
+      updateAppLockConfig: async (nextConfig: AppLockConfig) => {
+        await this.updateAppLockConfig(nextConfig);
+      },
+      lockAppNow: () => this.lockScreen.lock(true),
+      setBiometricPromptInFlight: (inFlight: boolean) => {
+        this.biometricPromptInFlight = inFlight;
+      },
     };
 
     this.registerAllActions();
@@ -121,10 +163,49 @@ export class AppController {
     ShellPresenter.syncAll(this.store.getLedger(), this.store.getPreferences());
     this.renderActiveView();
     renderIcons(document);
+    if (this.appLockConfig.enabled) {
+      this.lockScreen.lock(true);
+    }
   }
 
   handleHardwareBack(): boolean {
+    if (this.lockScreen.isLocked()) {
+      return false;
+    }
     return this.modals.closeTopmost() || this.navigation.handleHardwareBack();
+  }
+
+  handleAppBackground(): void {
+    if (this.biometricPromptInFlight || !this.appLockConfig.enabled) {
+      return;
+    }
+    this.backgroundedAtMs = Date.now();
+  }
+
+  handleAppForeground(): void {
+    if (this.biometricPromptInFlight || !this.appLockConfig.enabled) {
+      this.backgroundedAtMs = null;
+      return;
+    }
+    if (
+      this.backgroundedAtMs !== null &&
+      Date.now() - this.backgroundedAtMs >= AUTO_LOCK_GRACE_MS
+    ) {
+      this.lockScreen.lock(true);
+    }
+    this.backgroundedAtMs = null;
+  }
+
+  private async updateAppLockConfig(nextConfig: AppLockConfig): Promise<void> {
+    this.appLockConfig = nextConfig;
+    const saved = await this.appLockRepository.save(nextConfig);
+    if (!saved.ok) {
+      this.toast.show('No se pudo guardar la configuración de bloqueo.', true);
+    }
+    this.markViewsDirty([TabId.CONFIGURACION]);
+    if (this.navigation.getActiveTab() === TabId.CONFIGURACION) {
+      this.renderActiveView();
+    }
   }
 
   showStartupWarning(message: string): void {

@@ -34,8 +34,26 @@ export interface CreateVariableIncomeDto {
   readonly occurredAtIso: IsoTimestampString;
 }
 
+export interface UpdateVariableIncomeDto {
+  readonly id: string;
+  readonly accountId: string;
+  readonly detail: string;
+  readonly amountDisplay: string;
+  readonly category: IncomeCategory;
+  readonly occurredAtIso: IsoTimestampString;
+}
+
 export interface CreateDailyExpenseDto {
   readonly accountId?: string;
+  readonly detail: string;
+  readonly amountDisplay: string;
+  readonly category: ExpenseCategory;
+  readonly occurredAtIso: IsoTimestampString;
+}
+
+export interface UpdateDailyExpenseDto {
+  readonly id: string;
+  readonly accountId: string;
   readonly detail: string;
   readonly amountDisplay: string;
   readonly category: ExpenseCategory;

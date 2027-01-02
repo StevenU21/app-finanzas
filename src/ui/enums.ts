@@ -16,4 +16,5 @@ export enum ModalId {
   TRANSFER = 'modal-transfer',
   EXCHANGE_RATE = 'modal-exchange-rate',
   RESET = 'reset-modal',
+  PIN_SETUP = 'modal-pin-setup',
 }

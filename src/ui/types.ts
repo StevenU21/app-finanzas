@@ -2,6 +2,7 @@ import type { BudgetSummary } from '../domain/analytics/readModels';
 import type { DevicePreferences, LedgerData } from '../domain/ledger/entities';
 import type { AccountBalanceSummary } from '../domain/ledger/ledgerBalanceEngine';
 import type { MonthKey } from '../domain/shared/types';
+import type { AppLockConfig } from '../infrastructure/storage/appLockRepository';
 import type { ModalId, TabId } from './enums';
 
 export interface StoreUpdateOptions {
@@ -36,6 +37,11 @@ export interface AppViewContext {
   showToast(message: string, isError?: boolean): void;
   showUndoToast(message: string, onUndo: () => void): void;
   resetAllFiltersAndMonth(): void;
+  getAppLockConfig(): AppLockConfig;
+  isBiometricAvailable(): boolean;
+  updateAppLockConfig(nextConfig: AppLockConfig): Promise<void>;
+  lockAppNow(): void;
+  setBiometricPromptInFlight(inFlight: boolean): void;
 }
 
 export type ViewActionHandler = (el: HTMLElement, ctx: AppViewContext) => void;

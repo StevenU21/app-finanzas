@@ -8,6 +8,7 @@ import { ExpenseModal } from '../modals/expenseModal';
 import { GoalContributeModal } from '../modals/goalContributeModal';
 import { GoalCreateModal } from '../modals/goalCreateModal';
 import { IncomeModal } from '../modals/incomeModal';
+import { PinSetupModal } from '../modals/pinSetupModal';
 import { ResetModal } from '../modals/resetModal';
 import { TransferModal } from '../modals/transferModal';
 import { TAB_ORDER } from '../navigationManager';
@@ -57,12 +58,13 @@ function createAllComponents(): {
       new TransferModal(),
       new ExchangeRateModal(),
       new ResetModal(),
+      new PinSetupModal(),
     ],
   };
 }
 
 describe('Modular App Layout Integrity', () => {
-  it('mounts all 6 views and all 8 modals with every required ID and zero duplicate IDs', () => {
+  it('mounts all 6 views and all 9 modals with every required ID and zero duplicate IDs', () => {
     const { views, modals } = createAllComponents();
 
     const html = renderAppShellHtml(
@@ -116,6 +118,8 @@ describe('Modular App Layout Integrity', () => {
       'gastos-panel-analytics',
       'backup-current-summary',
       'backup-file-input',
+      'security-lock-panel',
+      'modal-pin-setup',
     ]) {
       expect(idSet.has(requiredId)).toBe(true);
     }

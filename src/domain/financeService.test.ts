@@ -708,4 +708,248 @@ describe('Split Domain Services', () => {
     expect(restored.dailyExpenses).toHaveLength(1);
     expect(LedgerBalanceEngine.getAccountBalanceNative(restored, usdAcc.id)?.toFixed(2)).toBe('150.00');
   });
+
+  it('edits incomes and expenses preserving id/createdAt and enforcing balance and archive invariants', () => {
+    const t0 = iso('2027-01-10T10:00:00.000Z');
+    const t1 = iso('2027-01-11T15:30:00.000Z');
+    let ledger = createDefaultLedgerData(t0);
+    ledger = unwrap(
+      AccountService.addAccount(
+        ledger,
+        { name: 'Banpro', type: AccountType.BANK, currency: CurrencyCode.NIO, initialBalanceDisplay: '0' },
+        t0,
+      ),
+    );
+    const banpro = ledger.accounts.find((a) => a.name === 'Banpro')!;
+
+    ledger = unwrap(
+      IncomeService.addVariableIncome(
+        ledger,
+        {
+          accountId: DEFAULT_ACCOUNT_ID,
+          detail: 'Quincena',
+          amountDisplay: '1000',
+          category: IncomeCategory.SALARIO,
+          occurredAtIso: t0,
+        },
+        RATE,
+        t0,
+      ),
+    );
+    const income = ledger.variableIncomes[0]!;
+
+    // Spend 1000 so default account balance is exactly 0
+    ledger = unwrap(
+      ExpenseService.addDailyExpense(
+        ledger,
+        {
+          accountId: DEFAULT_ACCOUNT_ID,
+          detail: 'Súper',
+          amountDisplay: '1000',
+          category: ExpenseCategory.ALIMENTACION,
+          occurredAtIso: t0,
+        },
+        RATE,
+        t0,
+      ),
+    );
+    const expense = ledger.dailyExpenses[0]!;
+    expect(LedgerBalanceEngine.getAccountBalanceNative(ledger, DEFAULT_ACCOUNT_ID)?.toFixed(2)).toBe('0.00');
+
+    // Editing the 1000 expense on a 0-balance account to 800 succeeds (available is 1000 without itself)
+    ledger = unwrap(
+      ExpenseService.updateDailyExpense(
+        ledger,
+        {
+          id: expense.id,
+          accountId: DEFAULT_ACCOUNT_ID,
+          detail: 'Súper editado',
+          amountDisplay: '800',
+          category: ExpenseCategory.VIVIENDA,
+          occurredAtIso: t1,
+        },
+        RATE,
+        t1,
+      ),
+    );
+    expect(ledger.dailyExpenses).toHaveLength(1);
+    expect(ledger.dailyExpenses[0]!.id).toBe(expense.id);
+    expect(ledger.dailyExpenses[0]!.createdAt).toBe(t0);
+    expect(ledger.dailyExpenses[0]!.updatedAt).toBe(t1);
+    expect(ledger.dailyExpenses[0]!.detail).toBe('Súper editado');
+    expect(LedgerBalanceEngine.getAccountBalanceNative(ledger, DEFAULT_ACCOUNT_ID)?.toFixed(2)).toBe('200.00');
+
+    // Editing the expense above 1000 fails overdraft check
+    expect(
+      ExpenseService.updateDailyExpense(
+        ledger,
+        {
+          id: expense.id,
+          accountId: DEFAULT_ACCOUNT_ID,
+          detail: 'Demasiado',
+          amountDisplay: '1001',
+          category: ExpenseCategory.VIVIENDA,
+          occurredAtIso: t1,
+        },
+        RATE,
+        t1,
+      ).ok,
+    ).toBe(false);
+
+    // Reducing income below spent amount (800) fails
+    expect(
+      IncomeService.updateVariableIncome(
+        ledger,
+        {
+          id: income.id,
+          accountId: DEFAULT_ACCOUNT_ID,
+          detail: 'Quincena menor',
+          amountDisplay: '500',
+          category: IncomeCategory.SALARIO,
+          occurredAtIso: t1,
+        },
+        RATE,
+        t1,
+      ).ok,
+    ).toBe(false);
+
+    // Moving income to Banpro while default account already spent 800 fails
+    expect(
+      IncomeService.updateVariableIncome(
+        ledger,
+        {
+          id: income.id,
+          accountId: banpro.id,
+          detail: 'Quincena movida',
+          amountDisplay: '1000',
+          category: IncomeCategory.SALARIO,
+          occurredAtIso: t1,
+        },
+        RATE,
+        t1,
+      ).ok,
+    ).toBe(false);
+
+    // Increasing income succeeds and preserves id/createdAt
+    ledger = unwrap(
+      IncomeService.updateVariableIncome(
+        ledger,
+        {
+          id: income.id,
+          accountId: DEFAULT_ACCOUNT_ID,
+          detail: 'Quincena con bono',
+          amountDisplay: '1500',
+          category: IncomeCategory.FREELANCE,
+          occurredAtIso: t1,
+        },
+        RATE,
+        t1,
+      ),
+    );
+    expect(ledger.variableIncomes[0]!.id).toBe(income.id);
+    expect(ledger.variableIncomes[0]!.createdAt).toBe(t0);
+    expect(ledger.variableIncomes[0]!.category).toBe(IncomeCategory.FREELANCE);
+    expect(LedgerBalanceEngine.getAccountBalanceNative(ledger, DEFAULT_ACCOUNT_ID)?.toFixed(2)).toBe('700.00');
+
+    // Archived account guard: allow metadata-only edits, block amount/account changes
+    ledger = unwrap(
+      IncomeService.addVariableIncome(
+        ledger,
+        {
+          accountId: banpro.id,
+          detail: 'Depósito',
+          amountDisplay: '200',
+          category: IncomeCategory.OTROS,
+          occurredAtIso: t0,
+        },
+        RATE,
+        t0,
+      ),
+    );
+    const banproIncome = ledger.variableIncomes.find((i) => i.accountId === banpro.id)!;
+    ledger = unwrap(
+      ExpenseService.addDailyExpense(
+        ledger,
+        {
+          accountId: banpro.id,
+          detail: 'Comisión',
+          amountDisplay: '200',
+          category: ExpenseCategory.OTROS,
+          occurredAtIso: t0,
+        },
+        RATE,
+        t0,
+      ),
+    );
+    const banproExpense = ledger.dailyExpenses.find((e) => e.accountId === banpro.id)!;
+    const archivedResult = unwrap(AccountService.archiveOrDeleteAccount(ledger, banpro.id, t1));
+    expect(archivedResult.deleted).toBe(false);
+    ledger = archivedResult.ledger;
+
+    // Metadata-only edits succeed on archived account
+    ledger = unwrap(
+      IncomeService.updateVariableIncome(
+        ledger,
+        {
+          id: banproIncome.id,
+          accountId: banpro.id,
+          detail: 'Depósito aclarado',
+          amountDisplay: '200',
+          category: IncomeCategory.ABONOS,
+          occurredAtIso: t1,
+        },
+        RATE,
+        t1,
+      ),
+    );
+    ledger = unwrap(
+      ExpenseService.updateDailyExpense(
+        ledger,
+        {
+          id: banproExpense.id,
+          accountId: banpro.id,
+          detail: 'Comisión bancaria',
+          amountDisplay: '200',
+          category: ExpenseCategory.DEUDAS,
+          occurredAtIso: t1,
+        },
+        RATE,
+        t1,
+      ),
+    );
+    expect(ledger.variableIncomes.find((i) => i.id === banproIncome.id)?.detail).toBe('Depósito aclarado');
+    expect(ledger.dailyExpenses.find((e) => e.id === banproExpense.id)?.detail).toBe('Comisión bancaria');
+
+    // Amount or account change is blocked on archived account
+    expect(
+      IncomeService.updateVariableIncome(
+        ledger,
+        {
+          id: banproIncome.id,
+          accountId: banpro.id,
+          detail: 'Cambio monto',
+          amountDisplay: '250',
+          category: IncomeCategory.ABONOS,
+          occurredAtIso: t1,
+        },
+        RATE,
+        t1,
+      ).ok,
+    ).toBe(false);
+    expect(
+      ExpenseService.updateDailyExpense(
+        ledger,
+        {
+          id: banproExpense.id,
+          accountId: DEFAULT_ACCOUNT_ID,
+          detail: 'Cambio cuenta',
+          amountDisplay: '200',
+          category: ExpenseCategory.DEUDAS,
+          occurredAtIso: t1,
+        },
+        RATE,
+        t1,
+      ).ok,
+    ).toBe(false);
+  });
 });

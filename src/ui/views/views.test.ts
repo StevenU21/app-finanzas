@@ -295,6 +295,8 @@ describe('Pure View Renderers', () => {
     expect(dailyHtml).toContain('>Hoy<');
     expect(dailyHtml).toContain('>Ayer<');
     expect(dailyHtml).toContain('divide-y');
+    expect(dailyHtml).toContain('data-action="edit-daily-expense"');
+    expect(dailyHtml).toContain('data-id="d1"');
 
     const varIncHtml = renderVariableIncomesListHtml(
       [
@@ -313,6 +315,8 @@ describe('Pure View Renderers', () => {
     );
     expect(varIncHtml).toContain('>Hoy<');
     expect(varIncHtml).not.toContain('<script>');
+    expect(varIncHtml).toContain('data-action="edit-variable-income"');
+    expect(varIncHtml).toContain('data-id="vi1"');
 
     const goalRead = renderGoalsListHtml([
       {

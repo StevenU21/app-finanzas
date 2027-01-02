@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(BiometricAuthPlugin.class);
         super.onCreate(savedInstanceState);
         // Apply persisted theme colors immediately after Capacitor plugins initialize
         // to prevent a bright white flash before the WebView renders its first frame.
