@@ -21,6 +21,7 @@ export enum TabId {
   GASTOS = 'gastos',
   ANALISIS = 'analisis',
   METAS = 'metas',
+  CUENTAS = 'cuentas',
   CONFIGURACION = 'configuracion',
 }
 

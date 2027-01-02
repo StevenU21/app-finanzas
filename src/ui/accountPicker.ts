@@ -116,3 +116,23 @@ export function renderAccountsStripHtml(activeBalances: readonly AccountBalanceS
     })
     .join('');
 }
+
+export function renderHomeAccountsPreviewHtml(activeBalances: readonly AccountBalanceSummary[]): string {
+  return activeBalances
+    .map((entry) => {
+      const acc = entry.account;
+      const meta = ACCOUNT_TYPE_META_MAP[acc.type];
+      const nativeLabel = MoneyService.formatNative(entry.balanceNative, acc.currency);
+      return `
+        <button type="button" data-action="switch-tab" data-tab="cuentas"
+          class="bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl px-3 py-2 text-left transition-colors cursor-pointer min-w-0">
+          <span class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-semibold min-w-0">
+            <i data-lucide="${meta.icon}" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"></i>
+            <span class="truncate">${escapeHtml(acc.name)}</span>
+          </span>
+          <span class="block text-sm font-extrabold text-slate-900 dark:text-slate-100 tabular-nums truncate mt-0.5">${escapeHtml(nativeLabel)}</span>
+        </button>
+      `;
+    })
+    .join('');
+}

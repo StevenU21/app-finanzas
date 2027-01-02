@@ -23,6 +23,7 @@ import { ModalManager } from './modalManager';
 import { NavigationManager, TAB_ORDER } from './navigationManager';
 import { ToastManager } from './toast';
 import type { AppView, AppViewContext } from './types';
+import { AccountsView } from './views/accountsView';
 import { AnalyticsView } from './views/analyticsView';
 import { ExpensesView } from './views/expensesView';
 import { GoalsView } from './views/goalsView';
@@ -49,6 +50,7 @@ export class AppController {
   private readonly expensesView = new ExpensesView();
   private readonly analyticsView = new AnalyticsView();
   private readonly goalsView = new GoalsView();
+  private readonly accountsView = new AccountsView();
   private readonly settingsView = new SettingsView();
   private readonly views: Record<TabId, AppView>;
   private readonly ctx: AppViewContext;
@@ -66,6 +68,7 @@ export class AppController {
       [TabId.GASTOS]: this.expensesView,
       [TabId.ANALISIS]: this.analyticsView,
       [TabId.METAS]: this.goalsView,
+      [TabId.CUENTAS]: this.accountsView,
       [TabId.CONFIGURACION]: this.settingsView,
     };
 

@@ -83,43 +83,6 @@ export const GoalService = {
     };
   },
 
-  getNextClosestGoal(state: BudgetState, now: Date = new Date()): GoalItem | null {
-    const activeGoals = state.goals.filter((g) => {
-      const saved = MoneyService.parseDecimal(g.savedNio);
-      const target = MoneyService.parseDecimal(g.targetNio);
-      return saved.lessThan(target);
-    });
-
-    if (activeGoals.length === 0) {
-      return null;
-    }
-
-    const sorted = [...activeGoals].sort((a, b) => {
-      const aTime = this.calculateGoalTime(a.targetNio, a.monthlyNio, a.savedNio, now).monthsCeil;
-      const bTime = this.calculateGoalTime(b.targetNio, b.monthlyNio, b.savedNio, now).monthsCeil;
-      if (aTime !== bTime) {
-        return aTime - bTime;
-      }
-
-      const aSaved = MoneyService.toNonNegativeDecimal(a.savedNio);
-      const aTarget = MoneyService.toNonNegativeDecimal(a.targetNio);
-      const bSaved = MoneyService.toNonNegativeDecimal(b.savedNio);
-      const bTarget = MoneyService.toNonNegativeDecimal(b.targetNio);
-
-      const aPct = aTarget.greaterThan(0) ? aSaved.div(aTarget) : ZERO;
-      const bPct = bTarget.greaterThan(0) ? bSaved.div(bTarget) : ZERO;
-      if (!aPct.equals(bPct)) {
-        return bPct.comparedTo(aPct);
-      }
-
-      const aRem = Decimal.max(0, aTarget.minus(aSaved));
-      const bRem = Decimal.max(0, bTarget.minus(bSaved));
-      return aRem.comparedTo(bRem);
-    });
-
-    return sorted[0] ?? null;
-  },
-
   addGoal(
     state: BudgetState,
     dto: CreateGoalDto,

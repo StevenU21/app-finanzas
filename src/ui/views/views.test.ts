@@ -4,12 +4,13 @@ import { tryParseMonthKey } from '../../domain/dateUtils';
 import type { MonthDashboardData, MonthKey } from '../../domain/dtos';
 import { AccountType, CurrencyCode, ExpenseCategory, IncomeCategory } from '../../domain/enums';
 import { MoneyService } from '../../domain/money';
-import { renderAccountChipsHtml, renderAccountsStripHtml } from '../accountPicker';
+import { renderAccountChipsHtml, renderAccountsStripHtml, renderHomeAccountsPreviewHtml } from '../accountPicker';
 import { resolveOptionalDetail } from '../dom';
+import { renderTransfersHistoryHtml } from './accountsView';
 import { renderExpenseAnalyticsDashboardHtml } from './analyticsView';
 import { renderDailyExpensesListHtml, renderExpenseCategoryPickerGridHtml } from './expensesView';
 import { renderContributePresetsHtml, renderGoalsListHtml } from './goalsView';
-import { renderHomeNextGoalHtml, renderHomeRecentActivityHtml } from './homeView';
+import { renderHomeRecentActivityHtml } from './homeView';
 import { renderIncomeCategoryPickerGridHtml, renderVariableIncomesListHtml } from './incomesView';
 import { renderBackupCurrentSummaryHtml } from './settingsView';
 
@@ -37,7 +38,6 @@ describe('Pure View Renderers', () => {
         },
         {
           kind: 'transfer',
-          id: 'trf-1',
           title: 'Efectivo → Banpro',
           subtitle: 'Traslado · Cajero',
           formattedAmount: 'C$ 300',
@@ -49,7 +49,7 @@ describe('Pure View Renderers', () => {
     expect(activityHtml).not.toContain('<script>');
     expect(activityHtml).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
     expect(activityHtml).toContain('Efectivo → Banpro');
-    expect(activityHtml).toContain('data-action="delete-transfer"');
+    expect(activityHtml).not.toContain('data-action="delete-transfer"');
 
     const goalsHtml = renderGoalsListHtml([
       {
@@ -172,9 +172,37 @@ describe('Pure View Renderers', () => {
     expect(strip).toContain('$ 100');
     expect(strip).toContain('Tasa 37.1');
 
+    const preview = renderHomeAccountsPreviewHtml(balances);
+    expect(preview).toContain('Banpro &lt;C$&gt;');
+    expect(preview).toContain('C$ 5,000');
+    expect(preview).toContain('$ 100');
+    expect(preview).toContain('data-tab="cuentas"');
+    expect(preview).not.toContain('data-action="edit-account"');
+
     const chips = renderAccountChipsHtml(balances, 'acc-2', 'pick-expense-account', 'rose', 'acc-1');
     expect(chips).toContain('aria-pressed="true"');
     expect(chips).toContain('disabled');
+  });
+
+  it('renders transfers history empty state, escapes payloads, and exposes delete action', () => {
+    const emptyHtml = renderTransfersHistoryHtml([]);
+    expect(emptyHtml).toContain('Sin traslados registrados');
+
+    const listHtml = renderTransfersHistoryHtml([
+      {
+        id: 'trf-42',
+        title: 'Efectivo → <Lafise>',
+        subtitle: '<img src=x onerror=alert(1)> · Tasa C$ 36.6243',
+        formattedAmount: 'C$ 366.24 → $ 10',
+        formattedDate: '12 Nov · 14:20',
+      },
+    ]);
+    expect(listHtml).toContain('Efectivo → &lt;Lafise&gt;');
+    expect(listHtml).not.toContain('<img ');
+    expect(listHtml).toContain('Tasa C$ 36.6243');
+    expect(listHtml).toContain('C$ 366.24 → $ 10');
+    expect(listHtml).toContain('data-action="delete-transfer"');
+    expect(listHtml).toContain('data-id="trf-42"');
   });
 
   it('resolves optional transaction notes using category label as fallback', () => {
@@ -201,26 +229,11 @@ describe('Pure View Renderers', () => {
     expect(incomeHtml).toMatch(/data-category="SALARIO"[\s\S]*?aria-pressed="false"/);
   });
 
-  it('renders home empty recent activity prioritizing Gasto and escapes next goal card', () => {
+  it('renders read-only home empty recent activity without duplicate action buttons', () => {
     const emptyActivity = renderHomeRecentActivityHtml([], 'Noviembre 2026');
-    const gastoIdx = emptyActivity.indexOf('modal-add-daily-expense');
-    const ingresoIdx = emptyActivity.indexOf('modal-add-variable-income');
-    expect(gastoIdx).toBeGreaterThan(-1);
-    expect(ingresoIdx).toBeGreaterThan(gastoIdx);
-
-    const emptyGoal = renderHomeNextGoalHtml(null);
-    expect(emptyGoal).toContain('No tienes metas pendientes');
-
-    const goalHtml = renderHomeNextGoalHtml({
-      name: '<script>xss()</script>',
-      label: '3 meses',
-      dateLabel: 'Feb 2027',
-      progressPct: 40,
-      savedDisplay: 'C$ 4,000',
-      targetDisplay: 'C$ 10,000',
-    });
-    expect(goalHtml).not.toContain('<script>');
-    expect(goalHtml).toContain('&lt;script&gt;xss()&lt;/script&gt;');
+    expect(emptyActivity).toContain('Sin movimientos registrados en Noviembre 2026');
+    expect(emptyActivity).not.toContain('data-modal="modal-add-daily-expense"');
+    expect(emptyActivity).not.toContain('data-modal="modal-add-variable-income"');
   });
 
   it('groups expenses and incomes by date and uses tap-to-edit on goal monthly reference', () => {

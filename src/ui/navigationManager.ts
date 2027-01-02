@@ -8,8 +8,13 @@ export const TAB_ORDER: readonly TabId[] = [
   TabId.GASTOS,
   TabId.ANALISIS,
   TabId.METAS,
+  TabId.CUENTAS,
   TabId.CONFIGURACION,
 ];
+
+function isSecondaryTab(tab: TabId): boolean {
+  return tab === TabId.CONFIGURACION || tab === TabId.CUENTAS;
+}
 
 const TAB_TITLES: Record<TabId, string> = {
   [TabId.RESUMEN]: 'FinanzaMeta',
@@ -17,6 +22,7 @@ const TAB_TITLES: Record<TabId, string> = {
   [TabId.GASTOS]: 'Gastos',
   [TabId.ANALISIS]: 'Análisis',
   [TabId.METAS]: 'Metas',
+  [TabId.CUENTAS]: 'Cuentas',
   [TabId.CONFIGURACION]: 'Configuración',
 };
 
@@ -26,6 +32,7 @@ const TAB_SUBTITLES: Record<TabId, (currentMonthLabel: string) => string> = {
   [TabId.GASTOS]: () => 'Gastos registrados por mes',
   [TabId.ANALISIS]: () => 'Evolución y distribución mensual',
   [TabId.METAS]: () => 'Planes de ahorro y abonos',
+  [TabId.CUENTAS]: () => 'Saldos por moneda, tasas y traslados',
   [TabId.CONFIGURACION]: () => 'Preferencias y respaldos locales',
 };
 
@@ -63,18 +70,18 @@ export class NavigationManager {
   syncNavigationUI(tabName: TabId = this.activeTab, animate = false): void {
     const backBtn = byId('btn-back');
     const logo = byId('app-logo');
-    const isSecondaryView = tabName === TabId.CONFIGURACION;
+    const isSecondaryView = isSecondaryTab(tabName);
 
     this.updateHeaderTitle(tabName);
     // Root tabs in the bottom bar are parallel destinations (no back arrow);
-    // only the secondary Settings screen displays the back arrow.
+    // only secondary sub-screens (Cuentas, Configuración) display the back arrow.
     backBtn.classList.toggle('hidden', !isSecondaryView);
     backBtn.classList.toggle('flex', isSecondaryView);
     logo.classList.toggle('hidden', isSecondaryView);
 
     setActiveAttr(
       document.getElementById('btn-header-settings'),
-      isSecondaryView,
+      tabName === TabId.CONFIGURACION,
       'aria-current',
     );
 
@@ -100,9 +107,9 @@ export class NavigationManager {
       return false;
     }
 
-    if (tabName === TabId.CONFIGURACION && this.activeTab !== TabId.CONFIGURACION) {
+    if (isSecondaryTab(tabName) && !isSecondaryTab(this.activeTab)) {
       this.previousRootTab = this.activeTab;
-    } else if (tabName !== TabId.CONFIGURACION) {
+    } else if (!isSecondaryTab(tabName)) {
       this.previousRootTab = tabName;
     }
 
@@ -116,7 +123,7 @@ export class NavigationManager {
   }
 
   goBack(): void {
-    if (this.activeTab === TabId.CONFIGURACION) {
+    if (isSecondaryTab(this.activeTab)) {
       this.switchTab(this.previousRootTab);
     } else if (this.activeTab !== TabId.RESUMEN) {
       this.switchTab(TabId.RESUMEN);
@@ -124,7 +131,7 @@ export class NavigationManager {
   }
 
   handleHardwareBack(): boolean {
-    if (this.activeTab === TabId.CONFIGURACION) {
+    if (isSecondaryTab(this.activeTab)) {
       this.goBack();
       return true;
     }
