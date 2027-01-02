@@ -1,16 +1,27 @@
 import { ModalId } from '../domain/enums';
 import { byId } from './dom';
 
-const ALL_MODALS: readonly ModalId[] = [
-  ModalId.ADD_VARIABLE_INCOME,
-  ModalId.ADD_DAILY_EXPENSE,
-  ModalId.ADD_GOAL,
-  ModalId.CONTRIBUTE_GOAL,
-  ModalId.ACCOUNT,
-  ModalId.TRANSFER,
-  ModalId.EXCHANGE_RATE,
-  ModalId.RESET,
-];
+export type ModalPresentation = 'sheet' | 'dialog';
+
+export interface ModalSpec {
+  readonly presentation: ModalPresentation;
+}
+
+/**
+ * Single declarative registry for all application modals (OCP).
+ */
+export const MODAL_REGISTRY: Readonly<Record<ModalId, ModalSpec>> = {
+  [ModalId.ADD_VARIABLE_INCOME]: { presentation: 'sheet' },
+  [ModalId.ADD_DAILY_EXPENSE]: { presentation: 'sheet' },
+  [ModalId.ADD_GOAL]: { presentation: 'sheet' },
+  [ModalId.CONTRIBUTE_GOAL]: { presentation: 'sheet' },
+  [ModalId.ACCOUNT]: { presentation: 'sheet' },
+  [ModalId.TRANSFER]: { presentation: 'sheet' },
+  [ModalId.EXCHANGE_RATE]: { presentation: 'sheet' },
+  [ModalId.RESET]: { presentation: 'dialog' },
+};
+
+const MODAL_ID_SET = new Set<string>(Object.keys(MODAL_REGISTRY));
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -21,7 +32,7 @@ export class ModalManager {
   private previousActiveElement: HTMLElement | null = null;
 
   isModalId(val: string | undefined): val is ModalId {
-    return val !== undefined && (ALL_MODALS as readonly string[]).includes(val);
+    return val !== undefined && MODAL_ID_SET.has(val);
   }
 
   registerBeforeOpen(id: ModalId, hook: () => void): void {
@@ -42,9 +53,12 @@ export class ModalManager {
     this.openModals.add(id);
 
     if (panel) {
+      const spec = MODAL_REGISTRY[id];
       panel.classList.remove('animate-sheet', 'animate-modal-pop');
       void panel.offsetWidth;
-      panel.classList.add(id === ModalId.RESET || window.innerWidth >= 640 ? 'animate-modal-pop' : 'animate-sheet');
+      panel.classList.add(
+        spec.presentation === 'dialog' || window.innerWidth >= 640 ? 'animate-modal-pop' : 'animate-sheet',
+      );
     }
 
     const focusTarget =

@@ -21,6 +21,7 @@ function mk(raw: string): MonthKey {
 }
 
 const nio = (raw: string) => MoneyService.toNonNegativeNioString(raw);
+const amt = (raw: string) => MoneyService.toNonNegativeNativeString(raw);
 
 describe('Pure View Renderers', () => {
   it('escapes HTML/XSS payloads in recent activity and goal cards', () => {
@@ -92,7 +93,6 @@ describe('Pure View Renderers', () => {
       combinedTotalNio: nio('1200'),
       transactionCount: 3,
       dailyAverageNio: null,
-      previousMonthDailyTotalNio: nio('1000'),
       comparisonCutoffDay: 10,
       vsPreviousMonthPct: 20,
       topCategory: null,
@@ -139,11 +139,11 @@ describe('Pure View Renderers', () => {
           name: 'Banpro <C$>',
           type: AccountType.BANK,
           currency: CurrencyCode.NIO,
-          initialBalanceNative: '5000.0000',
+          initialBalanceNative: amt('5000'),
           createdAt: nowIso,
           updatedAt: nowIso,
         },
-        balanceNative: '5000.0000',
+        balanceNative: amt('5000'),
         balanceNio: nio('5000'),
         effectiveRate: '36.6243',
         hasTransactions: false,
@@ -154,12 +154,12 @@ describe('Pure View Renderers', () => {
           name: 'Lafise $',
           type: AccountType.BANK,
           currency: CurrencyCode.USD,
-          initialBalanceNative: '100.0000',
+          initialBalanceNative: amt('100'),
           exchangeRateNioPerUsd: '37.1',
           createdAt: nowIso,
           updatedAt: nowIso,
         },
-        balanceNative: '100.0000',
+        balanceNative: amt('100'),
         balanceNio: nio('3710'),
         effectiveRate: '37.1',
         hasTransactions: false,

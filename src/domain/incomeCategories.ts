@@ -1,11 +1,9 @@
+import { createCategoryCatalog, type CategoryMeta } from './categoryCatalog';
 import { IncomeCategory } from './enums';
 
-export interface IncomeCategoryMeta {
-  readonly code: IncomeCategory;
-  readonly label: string;
-}
+export type IncomeCategoryMeta = CategoryMeta<IncomeCategory>;
 
-export const INCOME_CATEGORIES: readonly IncomeCategoryMeta[] = [
+export const INCOME_CATEGORY_CATALOG = createCategoryCatalog<IncomeCategory>([
   { code: IncomeCategory.SALARIO, label: 'Salario' },
   { code: IncomeCategory.FREELANCE, label: 'Freelance / Extra' },
   { code: IncomeCategory.NEGOCIO, label: 'Negocio / Ventas' },
@@ -13,12 +11,8 @@ export const INCOME_CATEGORIES: readonly IncomeCategoryMeta[] = [
   { code: IncomeCategory.ABONOS, label: 'Abonos / Cobros' },
   { code: IncomeCategory.INVERSIONES, label: 'Inversiones' },
   { code: IncomeCategory.OTROS, label: 'Otros Ingresos' },
-] as const;
+]);
 
-export const INCOME_CATEGORY_META_MAP = Object.fromEntries(
-  INCOME_CATEGORIES.map((meta) => [meta.code, meta]),
-) as Readonly<Record<IncomeCategory, IncomeCategoryMeta>>;
-
-export function isIncomeCategory(val: unknown): val is IncomeCategory {
-  return typeof val === 'string' && Object.values(IncomeCategory).includes(val as IncomeCategory);
-}
+export const INCOME_CATEGORIES = INCOME_CATEGORY_CATALOG.list;
+export const INCOME_CATEGORY_META_MAP = INCOME_CATEGORY_CATALOG.map;
+export const isIncomeCategory = INCOME_CATEGORY_CATALOG.isValid;

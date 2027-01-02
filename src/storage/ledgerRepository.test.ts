@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { tryParseIsoTimestamp } from '../domain/dateUtils';
-import { createDefaultBudgetState, createDefaultLedgerData, type IsoTimestampString } from '../domain/dtos';
+import { createDefaultLedgerData, type IsoTimestampString } from '../domain/dtos';
 import { CurrencyCode, ExpenseCategory, ThemeMode } from '../domain/enums';
+import { MoneyService } from '../domain/money';
 
 function iso(raw: string): IsoTimestampString {
   const parsed = tryParseIsoTimestamp(raw);
@@ -57,7 +58,7 @@ describe('LedgerRepository', () => {
 
   it('upgrades transparently from unified v4 storage while stripping preference keys', async () => {
     const unified = {
-      ...createDefaultBudgetState(iso('2026-10-01T12:00:00.000Z')),
+      ...createDefaultLedgerData(iso('2026-10-01T12:00:00.000Z')),
       displayCurrency: CurrencyCode.USD,
       theme: ThemeMode.DARK,
       exchangeRateNioPerUsd: '37.5',
@@ -156,9 +157,9 @@ describe('LedgerRepository', () => {
         {
           id: 'd-big',
           accountId: 'acc-cash-default',
-          accountAmount: '10.0000',
+          accountAmount: MoneyService.toNonNegativeNativeString('10'),
           detail: hugeNote,
-          amountNio: '10.0000' as import('../domain/dtos').NioDecimalString,
+          amountNio: MoneyService.toNonNegativeNioString('10'),
           category: ExpenseCategory.OTROS,
           occurredAt: iso('2026-11-10T12:00:00.000Z'),
           createdAt: iso('2026-11-10T12:00:00.000Z'),

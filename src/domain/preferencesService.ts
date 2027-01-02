@@ -1,42 +1,55 @@
 import Decimal from 'decimal.js';
-import type { BudgetState } from './dtos';
+import { toIsoTimestamp } from './dateUtils';
+import type { DevicePreferences, IsoTimestampString } from './dtos';
 import type { CurrencyCode, ThemeMode } from './enums';
 import { MoneyService } from './money';
-import { fail, formatOriginDecimal, ok, type DomainResult } from './result';
+import { fail, ok, type DomainResult } from './result';
 
 export const PreferencesService = {
-  setCurrency(state: BudgetState, currency: CurrencyCode): BudgetState {
-    if (state.displayCurrency === currency) {
-      return state;
+  setCurrency(
+    prefs: DevicePreferences,
+    currency: CurrencyCode,
+    nowIso: IsoTimestampString = toIsoTimestamp(),
+  ): DevicePreferences {
+    if (prefs.displayCurrency === currency) {
+      return prefs;
     }
     return {
-      ...state,
+      ...prefs,
       displayCurrency: currency,
+      updatedAt: nowIso,
     };
   },
 
-  setTheme(state: BudgetState, theme: ThemeMode): BudgetState {
-    if (state.theme === theme) {
-      return state;
+  setTheme(
+    prefs: DevicePreferences,
+    theme: ThemeMode,
+    nowIso: IsoTimestampString = toIsoTimestamp(),
+  ): DevicePreferences {
+    if (prefs.theme === theme) {
+      return prefs;
     }
     return {
-      ...state,
+      ...prefs,
       theme,
+      updatedAt: nowIso,
     };
   },
 
   setExchangeRate(
-    state: BudgetState,
+    prefs: DevicePreferences,
     rateDisplay: string,
-  ): DomainResult<BudgetState> {
+    nowIso: IsoTimestampString = toIsoTimestamp(),
+  ): DomainResult<DevicePreferences> {
     const parsed = MoneyService.parseDecimal(rateDisplay);
     if (parsed.lessThanOrEqualTo(0)) {
       return fail('La tasa de cambio debe ser mayor que cero.');
     }
 
     return ok({
-      ...state,
-      exchangeRateNioPerUsd: formatOriginDecimal(parsed.toDecimalPlaces(4, Decimal.ROUND_HALF_UP)),
+      ...prefs,
+      exchangeRateNioPerUsd: MoneyService.formatTrimmedDecimal(parsed.toDecimalPlaces(4, Decimal.ROUND_HALF_UP)),
+      updatedAt: nowIso,
     });
   },
 };

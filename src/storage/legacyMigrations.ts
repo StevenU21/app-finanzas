@@ -2,7 +2,7 @@ import { toIsoTimestamp, tryParseIsoTimestamp } from '../domain/dateUtils';
 import {
   createDefaultAccount,
   type AccountItem,
-  type BudgetState,
+  type BackupBundle,
   type DailyExpenseItem,
   type IsoTimestampString,
   type VariableIncomeItem,
@@ -26,7 +26,7 @@ function scalarIncomeToVariableIncomes(
     {
       id: 'vinc-migrated-1',
       accountId: defaultAccount.id,
-      accountAmount: incomeDec.toFixed(4),
+      accountAmount: MoneyService.toNativeDecimalString(incomeDec),
       detail: 'Salario',
       amountNio: MoneyService.toBaseNioString(incomeDec),
       category: IncomeCategory.SALARIO,
@@ -49,15 +49,15 @@ function legacyExpensesToDailyExpenses(
     .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === 'object' && typeof e.name === 'string'))
     .map((e, idx) => {
       const occurredAt = tryParseIsoTimestamp(e.createdAt) ?? nowIso;
-      const amountNio = MoneyService.toNonNegativeNioString(
+      const amountDec = MoneyService.toNonNegativeDecimal(
         typeof e.amountNio === 'string' || typeof e.amountNio === 'number' ? e.amountNio : 0,
       );
       return {
         id: typeof e.id === 'string' && e.id ? e.id : `dexp-migrated-${idx}`,
         accountId: defaultAccount.id,
-        accountAmount: amountNio,
+        accountAmount: MoneyService.toNativeDecimalString(amountDec),
         detail: (e.name as string).trim(),
-        amountNio,
+        amountNio: MoneyService.toBaseNioString(amountDec),
         category: ExpenseCategory.SERVICIOS,
         occurredAt,
         createdAt: occurredAt,
@@ -67,7 +67,7 @@ function legacyExpensesToDailyExpenses(
     .filter((item) => item.detail.length > 0);
 }
 
-export function migrateV2OrV3ToV4(raw: unknown): BudgetState | null {
+export function migrateV2OrV3ToV4(raw: unknown): BackupBundle | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return null;
   }
@@ -95,18 +95,24 @@ export function migrateV2OrV3ToV4(raw: unknown): BudgetState | null {
       : [];
 
   return {
-    schemaVersion: 4,
-    ...meta,
-    accounts: [defaultAccount],
-    transfers: [],
-    variableIncomes: scalarIncomeToVariableIncomes(data.incomeNio, defaultAccount, meta.updatedAt),
-    dailyExpenses: [...migratedExpenses, ...existingDaily],
-    goals: sanitizeGoals(
-      data.goals,
-      accountsById,
-      defaultAccount,
-      meta.exchangeRateNioPerUsd,
-      meta.updatedAt,
-    ),
+    ledger: {
+      schemaVersion: 4,
+      accounts: [defaultAccount],
+      transfers: [],
+      variableIncomes: scalarIncomeToVariableIncomes(data.incomeNio, defaultAccount, meta.updatedAt),
+      dailyExpenses: [...migratedExpenses, ...existingDaily],
+      goals: sanitizeGoals(
+        data.goals,
+        accountsById,
+        defaultAccount,
+        meta.exchangeRateNioPerUsd,
+        meta.updatedAt,
+      ),
+      updatedAt: meta.updatedAt,
+    },
+    settings: {
+      displayCurrency: meta.displayCurrency,
+      exchangeRateNioPerUsd: meta.exchangeRateNioPerUsd,
+    },
   };
 }

@@ -255,17 +255,35 @@ export function buildIncomeColumnChartSvg(
   );
 }
 
+function buildDonutByStyleMap<C extends string>(
+  categories: readonly { readonly category: C; readonly totalNio: NioDecimalString }[],
+  styleMap: Readonly<Record<C, { readonly colorHex: string }>>,
+  totalNio: NioDecimalString,
+  currency: CurrencyCode,
+  rate: Decimal,
+  ariaLabel: string,
+): string {
+  const segments = categories.map((item) => ({
+    value: MoneyService.parseDecimal(item.totalNio),
+    colorHex: styleMap[item.category].colorHex,
+  }));
+  return renderDonutChartSvg(segments, totalNio, currency, rate, ariaLabel);
+}
+
 export function buildCategoryDonutSvg(
   categories: readonly CategoryBreakdownItem[],
   totalNio: NioDecimalString,
   currency: CurrencyCode,
   rate: Decimal,
 ): string {
-  const segments = categories.map((item) => ({
-    value: MoneyService.parseDecimal(item.totalNio),
-    colorHex: EXPENSE_CATEGORY_STYLES[item.category].colorHex,
-  }));
-  return renderDonutChartSvg(segments, totalNio, currency, rate, 'Distribución de gastos por categoría');
+  return buildDonutByStyleMap(
+    categories,
+    EXPENSE_CATEGORY_STYLES,
+    totalNio,
+    currency,
+    rate,
+    'Distribución de gastos por categoría',
+  );
 }
 
 export function buildIncomeDonutSvg(
@@ -274,9 +292,12 @@ export function buildIncomeDonutSvg(
   currency: CurrencyCode,
   rate: Decimal,
 ): string {
-  const segments = categories.map((item) => ({
-    value: MoneyService.parseDecimal(item.totalNio),
-    colorHex: INCOME_CATEGORY_STYLES[item.category].colorHex,
-  }));
-  return renderDonutChartSvg(segments, totalNio, currency, rate, 'Distribución de ingresos por categoría');
+  return buildDonutByStyleMap(
+    categories,
+    INCOME_CATEGORY_STYLES,
+    totalNio,
+    currency,
+    rate,
+    'Distribución de ingresos por categoría',
+  );
 }

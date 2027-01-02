@@ -1,23 +1,10 @@
-import Decimal from 'decimal.js';
 import { AccountService } from '../../domain/accountService';
-import {
-  formatQuickDateChipLabel,
-  formatShortDateTime,
-  fromDateTimeLocalInputValue,
-  toDateTimeLocalInputValue,
-} from '../../domain/dateUtils';
-import type { BudgetSummary } from '../../domain/dtos';
-import { AccountType, CurrencyCode, ModalId, TabId } from '../../domain/enums';
+import { formatShortDateTime } from '../../domain/dateUtils';
+import { CurrencyCode, TabId } from '../../domain/enums';
 import { MoneyService } from '../../domain/money';
-import {
-  ACCOUNT_TYPE_META_MAP,
-  renderAccountChipsHtml,
-  renderAccountsStripHtml,
-  renderAccountTypeChipsHtml,
-} from '../accountPicker';
-import { byId, escapeHtml, setActiveAttr } from '../dom';
-import { renderIcons } from '../icons';
-import type { AppView, AppViewContext } from '../types';
+import { ACCOUNT_TYPE_META_MAP, renderAccountsStripHtml } from '../accountPicker';
+import { byId, escapeHtml } from '../dom';
+import type { AppView, AppViewContext, ViewActionHandler } from '../types';
 
 export interface TransferHistoryRowVm {
   readonly id: string;
@@ -73,144 +60,83 @@ export function renderTransfersHistoryHtml(rows: readonly TransferHistoryRowVm[]
 
 export class AccountsView implements AppView {
   readonly tabId = TabId.CUENTAS;
-  private editingAccountId: string | null = null;
-  private selectedAccountType: AccountType = AccountType.BANK;
-  private selectedAccountCurrency: CurrencyCode = CurrencyCode.NIO;
 
-  private transferFromId = '';
-  private transferToId = '';
+  renderTemplate(): string {
+    return `
+      <section id="view-${TabId.CUENTAS}" class="hidden p-4 lg:p-8 space-y-4 lg:space-y-5">
+        <div class="bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="min-w-0 space-y-0.5">
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400 block">Saldo Consolidado</span>
+            <div id="accounts-total-consolidated" class="text-2xl lg:text-3xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">C$ 0</div>
+            <span id="accounts-currency-breakdown" class="text-xs text-slate-400 block tabular-nums">Sin cuentas activas</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" id="btn-open-transfer" data-action="open-transfer-modal"
+              class="hidden min-h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+              <i data-lucide="arrow-left-right" class="w-4 h-4 shrink-0"></i>
+              <span>Trasladar</span>
+            </button>
+            <button type="button" data-action="open-add-account"
+              class="min-h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-700 text-white text-xs font-bold shadow-xs inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+              <i data-lucide="plus" class="w-4 h-4 shrink-0"></i>
+              <span>Cuenta</span>
+            </button>
+          </div>
+        </div>
 
-  bindEvents(ctx: AppViewContext): void {
-    const accountForm = byId<HTMLFormElement>('account-form');
-    accountForm.addEventListener('submit', (event) => {
-      event.preventDefault();
-      const name = byId<HTMLInputElement>('account-name').value;
-      const initialBalanceDisplay = byId<HTMLInputElement>('account-initial-balance').value;
-      const exchangeRateNioPerUsd = byId<HTMLInputElement>('account-exchange-rate').value;
+        <div class="bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <i data-lucide="wallet" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"></i>
+            <span>Cuentas activas</span>
+          </h2>
+          <div id="accounts-full-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
 
-      const result = this.editingAccountId
-        ? AccountService.updateAccount(ctx.getState(), {
-            id: this.editingAccountId,
-            name,
-            type: this.selectedAccountType,
-            initialBalanceDisplay,
-            exchangeRateNioPerUsd,
-          })
-        : AccountService.addAccount(ctx.getState(), {
-            name,
-            type: this.selectedAccountType,
-            currency: this.selectedAccountCurrency,
-            initialBalanceDisplay,
-            exchangeRateNioPerUsd,
-          });
+        <div class="bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+              <span>Traslados</span>
+            </h2>
+            <span id="accounts-transfers-count" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">0</span>
+          </div>
+          <div id="accounts-transfers-list"></div>
+        </div>
 
-      if (!result.ok) {
-        ctx.showToast(result.error, true);
-        return;
-      }
-
-      const wasEditing = Boolean(this.editingAccountId);
-      const savedName = name.trim();
-      ctx.closeModal(ModalId.ACCOUNT);
-      ctx.commitState(result.value);
-      ctx.markViewsDirty();
-      ctx.refreshShell();
-      ctx.renderActiveView();
-      ctx.showToast(wasEditing ? `Cuenta "${savedName}" actualizada` : `Cuenta "${savedName}" creada`);
-    });
-
-    const transferDateInput = byId<HTMLInputElement>('transfer-occurred-at');
-    const syncTransferDateLabel = () => {
-      const chipLabel = document.getElementById('transfer-date-chip-label');
-      if (chipLabel) {
-        chipLabel.textContent = formatQuickDateChipLabel(transferDateInput.value);
-      }
-    };
-    transferDateInput.addEventListener('input', syncTransferDateLabel);
-    transferDateInput.addEventListener('change', syncTransferDateLabel);
-
-    byId<HTMLInputElement>('transfer-amount').addEventListener('input', () => {
-      this.syncTransferPreview(ctx);
-    });
-    byId<HTMLInputElement>('transfer-exchange-rate').addEventListener('input', () => {
-      this.syncTransferPreview(ctx);
-    });
-
-    byId<HTMLFormElement>('transfer-form').addEventListener('submit', (event) => {
-      event.preventDefault();
-      const amountInput = byId<HTMLInputElement>('transfer-amount');
-      const rateInput = byId<HTMLInputElement>('transfer-exchange-rate');
-      const noteInput = byId<HTMLInputElement>('transfer-note');
-      const previousState = ctx.getState();
-
-      const result = AccountService.addTransfer(previousState, {
-        fromAccountId: this.transferFromId,
-        toAccountId: this.transferToId,
-        amountDisplay: amountInput.value,
-        exchangeRateOverride: rateInput.value,
-        note: noteInput.value,
-        occurredAtIso: fromDateTimeLocalInputValue(transferDateInput.value),
-      });
-
-      if (!result.ok) {
-        ctx.showToast(result.error, true);
-        return;
-      }
-
-      const info = result.value;
-      ctx.closeModal(ModalId.TRANSFER);
-      ctx.commitState(info.state);
-      ctx.markViewsDirty();
-      ctx.refreshShell();
-      ctx.renderActiveView();
-      const formatted = MoneyService.formatNative(info.transfer.fromAmountNative, info.fromCurrency);
-      ctx.showUndoToast(`Trasladados ${formatted} (${info.fromAccountName} → ${info.toAccountName})`, () => {
-        const undone = AccountService.deleteTransfer(ctx.getState(), info.transfer.id);
-        if (!undone.ok) {
-          ctx.showToast(undone.error, true);
-          return;
-        }
-        ctx.commitState(undone.value);
-        ctx.markViewsDirty();
-        ctx.refreshShell();
-        ctx.renderActiveView();
-      });
-    });
+        <div id="accounts-archived-section" class="hidden bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
+          <div class="space-y-0.5">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <i data-lucide="archive" class="w-4 h-4 text-slate-500"></i>
+              <span>Cuentas archivadas</span>
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Su historial se conserva intacto. Puedes reactivarlas cuando quieras.</p>
+          </div>
+          <div id="accounts-archived-list"></div>
+        </div>
+      </section>
+    `;
   }
 
-  render(ctx: AppViewContext, summary: BudgetSummary): void {
-    const state = ctx.getState();
-    const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
-    const activeBalances = AccountService.calculateAccountBalances(state).filter((b) => !b.account.isArchived);
+  render(ctx: AppViewContext): void {
+    const ledger = ctx.getLedger();
+    const prefs = ctx.getPreferences();
+    const summary = ctx.getSummary();
+    const rate = MoneyService.parseDecimal(prefs.exchangeRateNioPerUsd);
+    const activeBalances = ctx.getActiveAccountBalances();
 
     byId('accounts-total-consolidated').textContent = MoneyService.formatDisplay(
       summary.availableTotalNio,
-      state.displayCurrency,
+      prefs.displayCurrency,
       rate,
     );
 
-    let hasNio = false;
-    let hasUsd = false;
-    let totalNioNative = new Decimal(0);
-    let totalUsdNative = new Decimal(0);
-
-    for (const entry of activeBalances) {
-      const bal = MoneyService.parseDecimal(entry.balanceNative);
-      if (entry.account.currency === CurrencyCode.USD) {
-        hasUsd = true;
-        totalUsdNative = totalUsdNative.plus(bal);
-      } else {
-        hasNio = true;
-        totalNioNative = totalNioNative.plus(bal);
-      }
-    }
-
+    const totals = AccountService.summarizeBalancesByCurrency(activeBalances);
     const breakdownParts: string[] = [];
-    if (hasNio) {
-      breakdownParts.push(`Córdobas: ${MoneyService.formatNative(totalNioNative, CurrencyCode.NIO)}`);
+    if (totals.hasNio) {
+      breakdownParts.push(`Córdobas: ${MoneyService.formatNative(totals.totalNioNative, CurrencyCode.NIO)}`);
     }
-    if (hasUsd) {
-      breakdownParts.push(`Dólares: ${MoneyService.formatNative(totalUsdNative, CurrencyCode.USD)}`);
+    if (totals.hasUsd) {
+      breakdownParts.push(`Dólares: ${MoneyService.formatNative(totals.totalUsdNative, CurrencyCode.USD)}`);
     }
     byId('accounts-currency-breakdown').textContent =
       breakdownParts.length > 0 ? breakdownParts.join(' · ') : 'Sin cuentas activas';
@@ -222,12 +148,13 @@ export class AccountsView implements AppView {
 
     byId('accounts-full-list').innerHTML = renderAccountsStripHtml(activeBalances);
 
-    const sortedTransfers = [...state.transfers].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+    const sortedTransfers = [...ledger.transfers].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
     byId('accounts-transfers-count').textContent = String(sortedTransfers.length);
 
+    const accountMap = new Map(ledger.accounts.map((acc) => [acc.id, acc]));
     const transferRows: TransferHistoryRowVm[] = sortedTransfers.map((trf) => {
-      const fromAcc = AccountService.getAccountById(state, trf.fromAccountId);
-      const toAcc = AccountService.getAccountById(state, trf.toAccountId);
+      const fromAcc = accountMap.get(trf.fromAccountId);
+      const toAcc = accountMap.get(trf.toAccountId);
       const fromName = fromAcc?.name ?? 'Cuenta';
       const toName = toAcc?.name ?? 'Cuenta';
       const fromCurrency = fromAcc?.currency ?? CurrencyCode.NIO;
@@ -262,7 +189,7 @@ export class AccountsView implements AppView {
     const archivedSection = document.getElementById('accounts-archived-section');
     const archivedList = document.getElementById('accounts-archived-list');
     if (archivedSection && archivedList) {
-      const archived = AccountService.getArchivedAccounts(state);
+      const archived = AccountService.getArchivedAccounts(ledger);
       archivedSection.classList.toggle('hidden', archived.length === 0);
       archivedList.innerHTML = archived
         .map((acc) => {
@@ -287,277 +214,46 @@ export class AccountsView implements AppView {
     }
   }
 
-  handleAction(action: string, el: HTMLElement, ctx: AppViewContext): boolean {
-    switch (action) {
-      case 'open-add-account':
-        this.openAccountModal(null, ctx);
-        return true;
-      case 'edit-account': {
-        const accountId = el.dataset.accountId;
-        if (accountId) {
-          this.openAccountModal(accountId, ctx);
-        }
-        return true;
-      }
-      case 'pick-account-type': {
-        const type = el.dataset.accountType;
-        if (type && Object.values(AccountType).includes(type as AccountType)) {
-          this.selectedAccountType = type as AccountType;
-          byId('account-type-grid').innerHTML = renderAccountTypeChipsHtml(this.selectedAccountType);
-          renderIcons();
-        }
-        return true;
-      }
-      case 'pick-account-currency': {
-        if (this.editingAccountId) {
-          return true;
-        }
-        const curr = el.dataset.currency;
-        if (curr === CurrencyCode.NIO || curr === CurrencyCode.USD) {
-          this.selectedAccountCurrency = curr;
-          this.syncAccountModalCurrencyUI(ctx);
-        }
-        return true;
-      }
-      case 'archive-account': {
-        if (!this.editingAccountId) {
-          return true;
-        }
-        const result = AccountService.archiveOrDeleteAccount(ctx.getState(), this.editingAccountId);
-        if (!result.ok) {
-          ctx.showToast(result.error, true);
-          return true;
-        }
-        ctx.closeModal(ModalId.ACCOUNT);
-        ctx.commitState(result.value.state);
-        ctx.markViewsDirty();
-        ctx.refreshShell();
-        ctx.renderActiveView();
-        ctx.showToast(
-          result.value.deleted
-            ? `Cuenta "${result.value.accountName}" eliminada`
-            : `Cuenta "${result.value.accountName}" archivada (se conservó su historial)`,
-        );
-        return true;
-      }
-      case 'unarchive-account': {
+  getActions(): Readonly<Record<string, ViewActionHandler>> {
+    return {
+      'unarchive-account': (el, ctx) => {
         const id = el.dataset.accountId;
         if (!id) {
-          return true;
+          return;
         }
-        const result = AccountService.unarchiveAccount(ctx.getState(), id);
+        const result = AccountService.unarchiveAccount(ctx.getLedger(), id);
         if (!result.ok) {
           ctx.showToast(result.error, true);
-          return true;
+          return;
         }
-        ctx.commitState(result.value);
-        ctx.markViewsDirty();
-        ctx.refreshShell();
-        ctx.renderActiveView();
+        ctx.dispatchLedger(result.value);
         ctx.showToast('Cuenta reactivada');
-        return true;
-      }
-      case 'open-transfer-modal':
-        this.openTransferModal(ctx);
-        return true;
-      case 'pick-transfer-from': {
-        const accountId = el.dataset.accountId;
-        if (accountId) {
-          this.transferFromId = accountId;
-          if (this.transferToId === accountId) {
-            const alt = AccountService.getActiveAccounts(ctx.getState()).find((a) => a.id !== accountId);
-            if (alt) {
-              this.transferToId = alt.id;
-            }
-          }
-          this.syncTransferModalUI(ctx, true);
-        }
-        return true;
-      }
-      case 'pick-transfer-to': {
-        const accountId = el.dataset.accountId;
-        if (accountId && accountId !== this.transferFromId) {
-          this.transferToId = accountId;
-          this.syncTransferModalUI(ctx, true);
-        }
-        return true;
-      }
-      case 'delete-transfer': {
+      },
+      'delete-transfer': (el, ctx) => {
         const id = el.dataset.id;
         if (!id) {
-          return true;
+          return;
         }
-        const state = ctx.getState();
-        const deletedTransfer = state.transfers.find((tr) => tr.id === id);
+        const ledger = ctx.getLedger();
+        const deletedTransfer = ledger.transfers.find((tr) => tr.id === id);
         if (!deletedTransfer) {
-          return true;
+          return;
         }
-        const result = AccountService.deleteTransfer(state, id);
+        const result = AccountService.deleteTransfer(ledger, id);
         if (!result.ok) {
           ctx.showToast(result.error, true);
-          return true;
+          return;
         }
-        ctx.commitState(result.value);
-        ctx.markViewsDirty();
-        ctx.refreshShell();
-        ctx.renderActiveView();
+        ctx.dispatchLedger(result.value);
         ctx.showUndoToast('Traslado eliminado', () => {
-          const restored = AccountService.restoreTransfer(ctx.getState(), deletedTransfer);
+          const restored = AccountService.restoreTransfer(ctx.getLedger(), deletedTransfer);
           if (!restored.ok) {
             ctx.showToast(restored.error, true);
             return;
           }
-          ctx.commitState(restored.value);
-          ctx.markViewsDirty();
-          ctx.refreshShell();
-          ctx.renderActiveView();
+          ctx.dispatchLedger(restored.value);
         });
-        return true;
-      }
-      default:
-        return false;
-    }
-  }
-
-  private openAccountModal(accountId: string | null, ctx: AppViewContext): void {
-    const state = ctx.getState();
-    const existing = accountId ? AccountService.getAccountById(state, accountId) : null;
-    this.editingAccountId = existing ? existing.id : null;
-    this.selectedAccountType = existing ? existing.type : AccountType.BANK;
-    this.selectedAccountCurrency = existing ? existing.currency : CurrencyCode.NIO;
-
-    byId('account-modal-title').textContent = existing ? 'Editar Cuenta' : 'Nueva Cuenta';
-    byId<HTMLInputElement>('account-name').value = existing ? existing.name : '';
-    byId<HTMLInputElement>('account-initial-balance').value = existing
-      ? MoneyService.formatNativeInputValue(existing.initialBalanceNative)
-      : '';
-    byId<HTMLInputElement>('account-exchange-rate').value = existing?.exchangeRateNioPerUsd ?? '';
-    byId('account-type-grid').innerHTML = renderAccountTypeChipsHtml(this.selectedAccountType);
-
-    const currLockHint = byId('account-currency-lock-hint');
-    currLockHint.classList.toggle('hidden', !existing);
-    byId<HTMLButtonElement>('btn-account-curr-nio').disabled = Boolean(existing);
-    byId<HTMLButtonElement>('btn-account-curr-usd').disabled = Boolean(existing);
-
-    const archiveBtn = byId('btn-archive-account');
-    archiveBtn.classList.toggle('hidden', !existing);
-    if (existing) {
-      const balanceEntry = AccountService.calculateAccountBalances(state).find(
-        (b) => b.account.id === existing.id,
-      );
-      archiveBtn.textContent = balanceEntry?.hasTransactions ? 'Archivar cuenta' : 'Eliminar cuenta';
-    }
-
-    byId('account-submit-btn').textContent = existing ? 'Guardar cambios' : 'Crear Cuenta';
-    this.syncAccountModalCurrencyUI(ctx);
-    ctx.openModal(ModalId.ACCOUNT);
-    renderIcons();
-  }
-
-  private syncAccountModalCurrencyUI(ctx: AppViewContext): void {
-    const isNio = this.selectedAccountCurrency === CurrencyCode.NIO;
-    setActiveAttr(byId('btn-account-curr-nio'), isNio, 'aria-pressed');
-    setActiveAttr(byId('btn-account-curr-usd'), !isNio, 'aria-pressed');
-    byId('account-currency-symbol').textContent = MoneyService.getCurrencySymbol(this.selectedAccountCurrency);
-    byId<HTMLInputElement>('account-exchange-rate').placeholder = `${ctx.getState().exchangeRateNioPerUsd} (tasa general)`;
-  }
-
-  private openTransferModal(ctx: AppViewContext): void {
-    const state = ctx.getState();
-    const active = AccountService.getActiveAccounts(state);
-    if (active.length < 2) {
-      ctx.showToast('Crea al menos dos cuentas para hacer traslados.', true);
-      return;
-    }
-
-    const preferred = ctx.getPreferredAccountId();
-    this.transferFromId = active.some((a) => a.id === preferred) ? preferred : active[0]!.id;
-    this.transferToId = active.find((a) => a.id !== this.transferFromId)!.id;
-
-    byId<HTMLInputElement>('transfer-amount').value = '';
-    byId<HTMLInputElement>('transfer-note').value = '';
-    const dateInput = byId<HTMLInputElement>('transfer-occurred-at');
-    dateInput.value = toDateTimeLocalInputValue(new Date());
-    document.getElementById('transfer-date-field')?.classList.add('hidden');
-    document.getElementById('btn-transfer-date-chip')?.setAttribute('aria-expanded', 'false');
-    const chipLabel = document.getElementById('transfer-date-chip-label');
-    if (chipLabel) {
-      chipLabel.textContent = formatQuickDateChipLabel(dateInput.value);
-    }
-
-    this.syncTransferModalUI(ctx, true);
-    ctx.openModal(ModalId.TRANSFER);
-    renderIcons();
-  }
-
-  private syncTransferModalUI(ctx: AppViewContext, refreshRate: boolean): void {
-    const state = ctx.getState();
-    const activeBalances = AccountService.calculateAccountBalances(state).filter((b) => !b.account.isArchived);
-    const fromEntry = activeBalances.find((b) => b.account.id === this.transferFromId);
-    const toEntry = activeBalances.find((b) => b.account.id === this.transferToId);
-
-    byId('transfer-from-grid').innerHTML = renderAccountChipsHtml(
-      activeBalances,
-      this.transferFromId,
-      'pick-transfer-from',
-      'slate',
-    );
-    byId('transfer-to-grid').innerHTML = renderAccountChipsHtml(
-      activeBalances,
-      this.transferToId,
-      'pick-transfer-to',
-      'emerald',
-      this.transferFromId,
-    );
-
-    if (fromEntry) {
-      byId('transfer-currency-symbol').textContent = MoneyService.getCurrencySymbol(fromEntry.account.currency);
-      byId('transfer-available').textContent = `Disp: ${MoneyService.formatNative(
-        fromEntry.balanceNative,
-        fromEntry.account.currency,
-      )}`;
-    }
-
-    const isCross = Boolean(fromEntry && toEntry && fromEntry.account.currency !== toEntry.account.currency);
-    byId('transfer-rate-section').classList.toggle('hidden', !isCross);
-    if (isCross && fromEntry && toEntry && refreshRate) {
-      byId<HTMLInputElement>('transfer-exchange-rate').value = AccountService.resolveTransferRate(
-        fromEntry.account,
-        toEntry.account,
-        state,
-      );
-    }
-
-    this.syncTransferPreview(ctx);
-    renderIcons();
-  }
-
-  private syncTransferPreview(ctx: AppViewContext): void {
-    const previewBox = byId('transfer-preview');
-    const previewText = byId('transfer-preview-text');
-    const state = ctx.getState();
-    const fromAcc = AccountService.getAccountById(state, this.transferFromId);
-    const toAcc = AccountService.getAccountById(state, this.transferToId);
-    const amountDec = MoneyService.tryParseNonNegative(byId<HTMLInputElement>('transfer-amount').value);
-
-    if (!fromAcc || !toAcc || fromAcc.currency === toAcc.currency || !amountDec || amountDec.lessThanOrEqualTo(0)) {
-      previewBox.classList.add('hidden');
-      return;
-    }
-
-    const rateInputVal = byId<HTMLInputElement>('transfer-exchange-rate').value.trim();
-    const rateStr = rateInputVal || AccountService.resolveTransferRate(fromAcc, toAcc, state);
-    const rateDec = MoneyService.tryParseNonNegative(rateStr);
-    if (!rateDec || rateDec.lessThanOrEqualTo(0)) {
-      previewBox.classList.add('hidden');
-      return;
-    }
-
-    const toAmount = AccountService.convertTransferAmount(amountDec, fromAcc.currency, toAcc.currency, rateDec);
-    previewText.textContent = `${toAcc.name} recibirá ${MoneyService.formatNative(
-      toAmount,
-      toAcc.currency,
-    )} (tasa C$ ${rateStr}).`;
-    previewBox.classList.remove('hidden');
+      },
+    };
   }
 }

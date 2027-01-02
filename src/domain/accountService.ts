@@ -3,29 +3,30 @@ import { toIsoTimestamp, tryParseIsoTimestamp } from './dateUtils';
 import {
   DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
   type AccountBalanceSummary,
+  type AccountCurrencyTotals,
   type AccountItem,
-  type BudgetState,
   type CreateAccountDto,
   type CreateTransferDto,
   type IsoTimestampString,
+  type LedgerData,
   type TransferItem,
   type UpdateAccountDto,
 } from './dtos';
 import { AccountType, CurrencyCode } from './enums';
 import { MoneyService } from './money';
-import { createDomainId, fail, formatOriginDecimal, ok, type DomainResult } from './result';
+import { createDomainId, fail, ok, type DomainResult } from './result';
 
 const ZERO = new Decimal(0);
 const VALID_ACCOUNT_TYPES = new Set<string>(Object.values(AccountType));
 
 export interface ArchiveOrDeleteAccountResult {
-  readonly state: BudgetState;
+  readonly ledger: LedgerData;
   readonly deleted: boolean;
   readonly accountName: string;
 }
 
 export interface AddTransferResult {
-  readonly state: BudgetState;
+  readonly ledger: LedgerData;
   readonly transfer: TransferItem;
   readonly fromAccountName: string;
   readonly toAccountName: string;
@@ -42,7 +43,7 @@ function parseOptionalPositiveRate(raw: string | undefined): DomainResult<string
   if (!parsed || parsed.lessThanOrEqualTo(0)) {
     return fail('La tasa de cambio del banco debe ser mayor que cero.');
   }
-  return ok(formatOriginDecimal(parsed));
+  return ok(MoneyService.formatTrimmedDecimal(parsed));
 }
 
 export function isAccountType(val: unknown): val is AccountType {
@@ -50,50 +51,52 @@ export function isAccountType(val: unknown): val is AccountType {
 }
 
 export const AccountService = {
-  getEffectiveRateString(account: AccountItem, state: Pick<BudgetState, 'exchangeRateNioPerUsd'>): string {
+  getEffectiveRateString(
+    account: AccountItem,
+    globalExchangeRate: string = DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
+  ): string {
     if (account.exchangeRateNioPerUsd) {
       const parsed = MoneyService.tryParseNonNegative(account.exchangeRateNioPerUsd);
       if (parsed && parsed.greaterThan(0)) {
-        return formatOriginDecimal(parsed);
+        return MoneyService.formatTrimmedDecimal(parsed);
       }
     }
-    const globalParsed = MoneyService.tryParseNonNegative(state.exchangeRateNioPerUsd);
+    const globalParsed = MoneyService.tryParseNonNegative(globalExchangeRate);
     if (globalParsed && globalParsed.greaterThan(0)) {
-      return formatOriginDecimal(globalParsed);
+      return MoneyService.formatTrimmedDecimal(globalParsed);
     }
     return DEFAULT_EXCHANGE_RATE_NIO_PER_USD;
   },
 
-  getEffectiveRate(account: AccountItem, state: Pick<BudgetState, 'exchangeRateNioPerUsd'>): Decimal {
-    return MoneyService.parseDecimal(this.getEffectiveRateString(account, state));
+  getEffectiveRate(
+    account: AccountItem,
+    globalExchangeRate: string = DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
+  ): Decimal {
+    return MoneyService.parseDecimal(this.getEffectiveRateString(account, globalExchangeRate));
   },
 
-  getActiveAccounts(state: Pick<BudgetState, 'accounts'>): readonly AccountItem[] {
-    return state.accounts.filter((acc) => !acc.isArchived);
+  getActiveAccounts(ledger: Pick<LedgerData, 'accounts'>): readonly AccountItem[] {
+    return ledger.accounts.filter((acc) => !acc.isArchived);
   },
 
-  getArchivedAccounts(state: Pick<BudgetState, 'accounts'>): readonly AccountItem[] {
-    return state.accounts.filter((acc) => Boolean(acc.isArchived));
+  getArchivedAccounts(ledger: Pick<LedgerData, 'accounts'>): readonly AccountItem[] {
+    return ledger.accounts.filter((acc) => Boolean(acc.isArchived));
   },
 
-  getAccountById(state: Pick<BudgetState, 'accounts'>, accountId: string): AccountItem | null {
-    return state.accounts.find((acc) => acc.id === accountId) ?? null;
+  getAccountById(ledger: Pick<LedgerData, 'accounts'>, accountId: string): AccountItem | null {
+    return ledger.accounts.find((acc) => acc.id === accountId) ?? null;
   },
 
-  getAccountName(state: Pick<BudgetState, 'accounts'>, accountId: string): string {
-    return this.getAccountById(state, accountId)?.name ?? 'Cuenta';
-  },
-
-  getDefaultActiveAccount(state: Pick<BudgetState, 'accounts'>): AccountItem | null {
-    return this.getActiveAccounts(state)[0] ?? null;
+  getDefaultActiveAccount(ledger: Pick<LedgerData, 'accounts'>): AccountItem | null {
+    return this.getActiveAccounts(ledger)[0] ?? null;
   },
 
   resolveActiveAccount(
-    state: Pick<BudgetState, 'accounts'>,
+    ledger: Pick<LedgerData, 'accounts'>,
     requestedId?: string,
   ): DomainResult<AccountItem> {
     if (requestedId) {
-      const found = state.accounts.find((acc) => acc.id === requestedId);
+      const found = ledger.accounts.find((acc) => acc.id === requestedId);
       if (!found) {
         return fail('La cuenta seleccionada no existe.');
       }
@@ -102,7 +105,7 @@ export const AccountService = {
       }
       return ok(found);
     }
-    const fallback = this.getDefaultActiveAccount(state);
+    const fallback = this.getDefaultActiveAccount(ledger);
     if (!fallback) {
       return fail('No tienes cuentas activas. Crea una cuenta primero.');
     }
@@ -112,17 +115,17 @@ export const AccountService = {
   resolveTransferRate(
     fromAcc: AccountItem,
     toAcc: AccountItem,
-    state: Pick<BudgetState, 'exchangeRateNioPerUsd'>,
+    globalExchangeRate: string = DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
   ): string {
     const usdAcc = fromAcc.currency === CurrencyCode.USD ? fromAcc : toAcc;
     if (usdAcc.exchangeRateNioPerUsd) {
-      return this.getEffectiveRateString(usdAcc, state);
+      return this.getEffectiveRateString(usdAcc, globalExchangeRate);
     }
     const otherAcc = usdAcc.id === fromAcc.id ? toAcc : fromAcc;
     if (otherAcc.exchangeRateNioPerUsd) {
-      return this.getEffectiveRateString(otherAcc, state);
+      return this.getEffectiveRateString(otherAcc, globalExchangeRate);
     }
-    return this.getEffectiveRateString(usdAcc, state);
+    return this.getEffectiveRateString(usdAcc, globalExchangeRate);
   },
 
   convertTransferAmount(
@@ -141,16 +144,19 @@ export const AccountService = {
     return amountNative.div(safeRate);
   },
 
-  calculateAccountBalances(state: BudgetState): readonly AccountBalanceSummary[] {
+  calculateAccountBalances(
+    ledger: LedgerData,
+    globalExchangeRate: string = DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
+  ): readonly AccountBalanceSummary[] {
     const accMap = new Map<string, { balance: Decimal; hasTransactions: boolean }>();
-    for (const acc of state.accounts) {
+    for (const acc of ledger.accounts) {
       accMap.set(acc.id, {
         balance: MoneyService.quantize(MoneyService.toNonNegativeDecimal(acc.initialBalanceNative)),
         hasTransactions: false,
       });
     }
 
-    for (const inc of state.variableIncomes) {
+    for (const inc of ledger.variableIncomes) {
       const entry = accMap.get(inc.accountId);
       if (entry) {
         entry.balance = entry.balance.plus(MoneyService.quantize(MoneyService.toNonNegativeDecimal(inc.accountAmount)));
@@ -158,7 +164,7 @@ export const AccountService = {
       }
     }
 
-    for (const exp of state.dailyExpenses) {
+    for (const exp of ledger.dailyExpenses) {
       const entry = accMap.get(exp.accountId);
       if (entry) {
         entry.balance = entry.balance.minus(MoneyService.quantize(MoneyService.toNonNegativeDecimal(exp.accountAmount)));
@@ -166,7 +172,7 @@ export const AccountService = {
       }
     }
 
-    for (const goal of state.goals) {
+    for (const goal of ledger.goals) {
       for (const contrib of goal.contributions) {
         const entry = accMap.get(contrib.accountId);
         if (entry) {
@@ -178,7 +184,7 @@ export const AccountService = {
       }
     }
 
-    for (const tr of state.transfers) {
+    for (const tr of ledger.transfers) {
       const fromEntry = accMap.get(tr.fromAccountId);
       if (fromEntry) {
         fromEntry.balance = fromEntry.balance.minus(
@@ -195,10 +201,10 @@ export const AccountService = {
       }
     }
 
-    return state.accounts.map((account) => {
+    return ledger.accounts.map((account) => {
       const entry = accMap.get(account.id) ?? { balance: ZERO, hasTransactions: false };
       const quantizedBalance = MoneyService.quantize(entry.balance);
-      const effectiveRateStr = this.getEffectiveRateString(account, state);
+      const effectiveRateStr = this.getEffectiveRateString(account, globalExchangeRate);
       const effectiveRate = MoneyService.parseDecimal(effectiveRateStr);
       const balanceNio = MoneyService.toBaseNioString(
         account.currency === CurrencyCode.NIO ? quantizedBalance : quantizedBalance.times(effectiveRate),
@@ -213,16 +219,41 @@ export const AccountService = {
     });
   },
 
-  getAccountBalanceNative(state: BudgetState, accountId: string): Decimal | null {
-    const summary = this.calculateAccountBalances(state).find((s) => s.account.id === accountId);
+  getAccountBalanceNative(ledger: LedgerData, accountId: string): Decimal | null {
+    const summary = this.calculateAccountBalances(ledger).find((s) => s.account.id === accountId);
     return summary ? MoneyService.parseDecimal(summary.balanceNative) : null;
   },
 
+  summarizeBalancesByCurrency(balances: readonly AccountBalanceSummary[]): AccountCurrencyTotals {
+    let hasNio = false;
+    let hasUsd = false;
+    let totalNioNative = ZERO;
+    let totalUsdNative = ZERO;
+
+    for (const entry of balances) {
+      const bal = MoneyService.parseDecimal(entry.balanceNative);
+      if (entry.account.currency === CurrencyCode.USD) {
+        hasUsd = true;
+        totalUsdNative = totalUsdNative.plus(bal);
+      } else {
+        hasNio = true;
+        totalNioNative = totalNioNative.plus(bal);
+      }
+    }
+
+    return {
+      hasNio,
+      hasUsd,
+      totalNioNative: MoneyService.toNativeDecimalString(totalNioNative),
+      totalUsdNative: MoneyService.toNativeDecimalString(totalUsdNative),
+    };
+  },
+
   addAccount(
-    state: BudgetState,
+    ledger: LedgerData,
     dto: CreateAccountDto,
     nowIso: IsoTimestampString = toIsoTimestamp(),
-  ): DomainResult<BudgetState> {
+  ): DomainResult<LedgerData> {
     const trimmedName = dto.name.trim();
     if (!trimmedName) {
       return fail('Ingresa un nombre para la cuenta.');
@@ -234,7 +265,7 @@ export const AccountService = {
       return fail('Selecciona una moneda válida.');
     }
 
-    const duplicate = this.getActiveAccounts(state).some(
+    const duplicate = this.getActiveAccounts(ledger).some(
       (acc) => acc.name.toLowerCase() === trimmedName.toLowerCase(),
     );
     if (duplicate) {
@@ -265,18 +296,18 @@ export const AccountService = {
     };
 
     return ok({
-      ...state,
-      accounts: [...state.accounts, newAccount],
+      ...ledger,
+      accounts: [...ledger.accounts, newAccount],
       updatedAt: nowIso,
     });
   },
 
   updateAccount(
-    state: BudgetState,
+    ledger: LedgerData,
     dto: UpdateAccountDto,
     nowIso: IsoTimestampString = toIsoTimestamp(),
-  ): DomainResult<BudgetState> {
-    const existing = this.getAccountById(state, dto.id);
+  ): DomainResult<LedgerData> {
+    const existing = this.getAccountById(ledger, dto.id);
     if (!existing) {
       return fail('No se encontró la cuenta seleccionada.');
     }
@@ -288,7 +319,7 @@ export const AccountService = {
       return fail('Selecciona un tipo de cuenta válido.');
     }
 
-    const duplicate = this.getActiveAccounts(state).some(
+    const duplicate = this.getActiveAccounts(ledger).some(
       (acc) => acc.id !== dto.id && acc.name.toLowerCase() === trimmedName.toLowerCase(),
     );
     if (duplicate) {
@@ -319,38 +350,38 @@ export const AccountService = {
       delete (updatedAccount as { exchangeRateNioPerUsd?: string }).exchangeRateNioPerUsd;
     }
 
-    const candidateState: BudgetState = {
-      ...state,
-      accounts: state.accounts.map((acc) => (acc.id === dto.id ? updatedAccount : acc)),
+    const candidateLedger: LedgerData = {
+      ...ledger,
+      accounts: ledger.accounts.map((acc) => (acc.id === dto.id ? updatedAccount : acc)),
       updatedAt: nowIso,
     };
 
-    const nextBalance = this.getAccountBalanceNative(candidateState, dto.id);
+    const nextBalance = this.getAccountBalanceNative(candidateLedger, dto.id);
     if (nextBalance && nextBalance.isNegative()) {
       return fail(
         `No puedes reducir el saldo inicial: "${trimmedName}" quedaría en ${MoneyService.formatNative(nextBalance, existing.currency)}.`,
       );
     }
 
-    return ok(candidateState);
+    return ok(candidateLedger);
   },
 
   archiveOrDeleteAccount(
-    state: BudgetState,
+    ledger: LedgerData,
     id: string,
     nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<ArchiveOrDeleteAccountResult> {
-    const target = this.getAccountById(state, id);
+    const target = this.getAccountById(ledger, id);
     if (!target) {
       return fail('No se encontró la cuenta seleccionada.');
     }
 
-    const active = this.getActiveAccounts(state);
+    const active = this.getActiveAccounts(ledger);
     if (!target.isArchived && active.length <= 1) {
       return fail('Debes mantener al menos una cuenta activa.');
     }
 
-    const summary = this.calculateAccountBalances(state).find((s) => s.account.id === id);
+    const summary = this.calculateAccountBalances(ledger).find((s) => s.account.id === id);
     const balanceDec = summary ? MoneyService.parseDecimal(summary.balanceNative) : ZERO;
     if (!balanceDec.isZero()) {
       return fail(
@@ -361,9 +392,9 @@ export const AccountService = {
     const hasHistory = summary?.hasTransactions ?? false;
     if (!hasHistory) {
       return ok({
-        state: {
-          ...state,
-          accounts: state.accounts.filter((acc) => acc.id !== id),
+        ledger: {
+          ...ledger,
+          accounts: ledger.accounts.filter((acc) => acc.id !== id),
           updatedAt: nowIso,
         },
         deleted: true,
@@ -372,9 +403,9 @@ export const AccountService = {
     }
 
     return ok({
-      state: {
-        ...state,
-        accounts: state.accounts.map((acc) =>
+      ledger: {
+        ...ledger,
+        accounts: ledger.accounts.map((acc) =>
           acc.id === id ? { ...acc, isArchived: true, updatedAt: nowIso } : acc,
         ),
         updatedAt: nowIso,
@@ -385,15 +416,15 @@ export const AccountService = {
   },
 
   unarchiveAccount(
-    state: BudgetState,
+    ledger: LedgerData,
     id: string,
     nowIso: IsoTimestampString = toIsoTimestamp(),
-  ): DomainResult<BudgetState> {
-    const target = this.getAccountById(state, id);
+  ): DomainResult<LedgerData> {
+    const target = this.getAccountById(ledger, id);
     if (!target) {
       return fail('No se encontró la cuenta seleccionada.');
     }
-    const duplicate = this.getActiveAccounts(state).some(
+    const duplicate = this.getActiveAccounts(ledger).some(
       (acc) => acc.id !== id && acc.name.toLowerCase() === target.name.toLowerCase(),
     );
     if (duplicate) {
@@ -407,22 +438,23 @@ export const AccountService = {
       updatedAt: nowIso,
     };
     return ok({
-      ...state,
-      accounts: state.accounts.map((acc) => (acc.id === id ? nextAccount : acc)),
+      ...ledger,
+      accounts: ledger.accounts.map((acc) => (acc.id === id ? nextAccount : acc)),
       updatedAt: nowIso,
     });
   },
 
   addTransfer(
-    state: BudgetState,
+    ledger: LedgerData,
     dto: CreateTransferDto,
+    globalExchangeRate: string = DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
     nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<AddTransferResult> {
-    const fromRes = this.resolveActiveAccount(state, dto.fromAccountId);
+    const fromRes = this.resolveActiveAccount(ledger, dto.fromAccountId);
     if (!fromRes.ok) {
       return fromRes;
     }
-    const toRes = this.resolveActiveAccount(state, dto.toAccountId);
+    const toRes = this.resolveActiveAccount(ledger, dto.toAccountId);
     if (!toRes.ok) {
       return toRes;
     }
@@ -439,7 +471,7 @@ export const AccountService = {
       return fail('Ingresa un monto mayor que cero para trasladar.');
     }
 
-    const available = MoneyService.quantize(this.getAccountBalanceNative(state, fromAcc.id) ?? ZERO);
+    const available = MoneyService.quantize(this.getAccountBalanceNative(ledger, fromAcc.id) ?? ZERO);
     if (quantizedFrom.greaterThan(available)) {
       return fail(
         `Fondos insuficientes en "${fromAcc.name}". Disponible: ${MoneyService.formatNative(available, fromAcc.currency)}.`,
@@ -460,7 +492,7 @@ export const AccountService = {
         }
         rateStr = overrideRes.value;
       } else {
-        rateStr = this.resolveTransferRate(fromAcc, toAcc, state);
+        rateStr = this.resolveTransferRate(fromAcc, toAcc, globalExchangeRate);
       }
       exchangeRateUsed = rateStr;
       toAmountDec = MoneyService.quantize(
@@ -492,9 +524,9 @@ export const AccountService = {
     };
 
     return ok({
-      state: {
-        ...state,
-        transfers: [...state.transfers, transfer],
+      ledger: {
+        ...ledger,
+        transfers: [...ledger.transfers, transfer],
         updatedAt: nowIso,
       },
       transfer,
@@ -506,24 +538,24 @@ export const AccountService = {
   },
 
   deleteTransfer(
-    state: BudgetState,
+    ledger: LedgerData,
     id: string,
     nowIso: IsoTimestampString = toIsoTimestamp(),
-  ): DomainResult<BudgetState> {
-    const target = state.transfers.find((tr) => tr.id === id);
+  ): DomainResult<LedgerData> {
+    const target = ledger.transfers.find((tr) => tr.id === id);
     if (!target) {
       return fail('No se encontró el traslado seleccionado.');
     }
 
-    const candidateState: BudgetState = {
-      ...state,
-      transfers: state.transfers.filter((tr) => tr.id !== id),
+    const candidateLedger: LedgerData = {
+      ...ledger,
+      transfers: ledger.transfers.filter((tr) => tr.id !== id),
       updatedAt: nowIso,
     };
 
-    const destBalance = this.getAccountBalanceNative(candidateState, target.toAccountId);
+    const destBalance = this.getAccountBalanceNative(candidateLedger, target.toAccountId);
     if (destBalance && destBalance.isNegative()) {
-      const destAcc = this.getAccountById(state, target.toAccountId);
+      const destAcc = this.getAccountById(ledger, target.toAccountId);
       const destName = destAcc?.name ?? 'destino';
       const destCurrency = destAcc?.currency ?? CurrencyCode.NIO;
       return fail(
@@ -531,35 +563,35 @@ export const AccountService = {
       );
     }
 
-    return ok(candidateState);
+    return ok(candidateLedger);
   },
 
   restoreTransfer(
-    state: BudgetState,
+    ledger: LedgerData,
     transfer: TransferItem,
     nowIso: IsoTimestampString = toIsoTimestamp(),
-  ): DomainResult<BudgetState> {
-    if (state.transfers.some((tr) => tr.id === transfer.id)) {
+  ): DomainResult<LedgerData> {
+    if (ledger.transfers.some((tr) => tr.id === transfer.id)) {
       return fail('Este traslado ya existe.');
     }
-    const fromRes = this.resolveActiveAccount(state, transfer.fromAccountId);
+    const fromRes = this.resolveActiveAccount(ledger, transfer.fromAccountId);
     if (!fromRes.ok) {
       return fromRes;
     }
-    const toRes = this.resolveActiveAccount(state, transfer.toAccountId);
+    const toRes = this.resolveActiveAccount(ledger, transfer.toAccountId);
     if (!toRes.ok) {
       return toRes;
     }
     const required = MoneyService.quantize(MoneyService.toNonNegativeDecimal(transfer.fromAmountNative));
-    const available = MoneyService.quantize(this.getAccountBalanceNative(state, transfer.fromAccountId) ?? ZERO);
+    const available = MoneyService.quantize(this.getAccountBalanceNative(ledger, transfer.fromAccountId) ?? ZERO);
     if (required.greaterThan(available)) {
       return fail(
         `No se puede restaurar el traslado: fondos insuficientes en "${fromRes.value.name}".`,
       );
     }
     return ok({
-      ...state,
-      transfers: [...state.transfers, transfer],
+      ...ledger,
+      transfers: [...ledger.transfers, transfer],
       updatedAt: nowIso,
     });
   },

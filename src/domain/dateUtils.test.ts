@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { BudgetSummaryService } from './budgetSummaryService';
 import {
   formatDateGroupLabel,
   formatQuickDateChipLabel,
@@ -14,7 +13,8 @@ import {
   tryParseIsoTimestamp,
   tryParseMonthKey,
 } from './dateUtils';
-import type { MonthKey } from './dtos';
+import type { DecimalAmountString, MonthKey, NioDecimalString } from './dtos';
+import { MoneyService } from './money';
 
 function mk(raw: string): MonthKey {
   const parsed = tryParseMonthKey(raw);
@@ -49,16 +49,23 @@ describe('dateUtils', () => {
     expect(tryParseMonthKey(null)).toBeNull();
   });
 
-  it('enforces nominal separation of IsoTimestampString, MonthKey, and NioDecimalString at compile time', () => {
+  it('enforces nominal separation of IsoTimestampString, MonthKey, DecimalAmountString, and NioDecimalString at compile time', () => {
     const validIso = toIsoTimestamp(new Date(2026, 10, 10, 12, 0, 0));
     const validMonth = mk('2026-11');
+    const validNative = MoneyService.toNonNegativeNativeString('100');
+    const acceptNio = (val: NioDecimalString): NioDecimalString => val;
+    const acceptNative = (val: DecimalAmountString): DecimalAmountString => val;
 
     // Never invoked at runtime; tsc verifies every @ts-expect-error actually fails typechecking.
     const compileTimeTypeGuards = () => {
       // @ts-expect-error IsoTimestampString cannot be passed where MonthKey is expected
       shiftMonthKey(validIso, 1);
       // @ts-expect-error MonthKey cannot be passed where NioDecimalString is expected
-      BudgetSummaryService.calculatePercentOfTotal(validMonth, validMonth);
+      acceptNio(validMonth);
+      // @ts-expect-error Native DecimalAmountString cannot be passed where NioDecimalString is expected
+      acceptNio(validNative);
+      // @ts-expect-error Raw unvalidated string cannot be passed where DecimalAmountString is expected
+      acceptNative('12,50');
       // @ts-expect-error Raw string cannot be passed where MonthKey is expected
       shiftMonthKey('2026-11', 1);
     };

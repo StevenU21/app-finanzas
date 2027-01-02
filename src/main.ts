@@ -1,5 +1,4 @@
 import './styles/main.css';
-import { composeBudgetState } from './domain/dtos';
 import { initAndroidBridge } from './native/androidBridge';
 import { LedgerRepository } from './storage/ledgerRepository';
 import { PreferencesRepository } from './storage/preferencesRepository';
@@ -10,9 +9,8 @@ async function bootstrap(): Promise<void> {
   const ledgerRepository = new LedgerRepository();
   const preferences = await preferencesRepository.load();
   const ledger = await ledgerRepository.load(preferences.exchangeRateNioPerUsd);
-  const initialState = composeBudgetState(ledger, preferences);
 
-  const controller = new AppController(initialState, ledgerRepository, preferencesRepository);
+  const controller = new AppController(ledger, preferences, ledgerRepository, preferencesRepository);
   controller.init();
 
   if (ledgerRepository.wasRecoveredFromCorruption()) {
@@ -29,7 +27,7 @@ async function bootstrap(): Promise<void> {
     {
       handleBackButton: () => controller.handleHardwareBack(),
     },
-    initialState.theme,
+    preferences.theme,
   );
 }
 

@@ -1,23 +1,15 @@
-import { AccountService } from '../../domain/accountService';
-import { BudgetSummaryService } from '../../domain/budgetSummaryService';
-import {
-  formatQuickDateChipLabel,
-  fromDateTimeLocalInputValue,
-  toDateTimeLocalInputValue,
-} from '../../domain/dateUtils';
 import type { BudgetSummary } from '../../domain/dtos';
-import { CurrencyCode, ModalId, TabId } from '../../domain/enums';
+import { ModalId, TabId } from '../../domain/enums';
 import { GoalService } from '../../domain/goalService';
 import { MoneyService } from '../../domain/money';
-import { renderAccountChipsHtml } from '../accountPicker';
 import { byId, escapeHtml } from '../dom';
 import { renderIcons } from '../icons';
-import type { AppView, AppViewContext } from '../types';
+import type { AppView, AppViewContext, ViewActionHandler } from '../types';
 
-export interface ContributePresetVm {
-  readonly label: string;
-  readonly amountInputVal: string;
-}
+export {
+  renderContributePresetsHtml,
+  type ContributePresetVm,
+} from '../modals/goalContributeModal';
 
 export interface GoalCardVm {
   readonly id: string;
@@ -35,19 +27,6 @@ export interface GoalCardVm {
   readonly symbol: string;
   readonly timeLabel: string;
   readonly dateLabel: string;
-}
-
-export function renderContributePresetsHtml(presets: readonly ContributePresetVm[]): string {
-  return presets
-    .map(
-      (preset) => `
-        <button type="button" data-action="fill-contribute-preset" data-amount="${escapeHtml(preset.amountInputVal)}"
-          class="min-h-8 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:border-emerald-400 dark:hover:border-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-xs font-semibold text-slate-700 dark:text-slate-200 tabular-nums transition-colors cursor-pointer">
-          ${escapeHtml(preset.label)}
-        </button>
-      `,
-    )
-    .join('');
 }
 
 export function renderGoalsListHtml(rows: readonly GoalCardVm[]): string {
@@ -153,11 +132,11 @@ export function renderGoalsListHtml(rows: readonly GoalCardVm[]): string {
 function formatPlannedSummaryText(summary: BudgetSummary, ctx: AppViewContext): string {
   const plannedDec = MoneyService.parseDecimal(summary.plannedGoalsMonthlyNio);
   if (plannedDec.greaterThan(0)) {
-    const state = ctx.getState();
-    const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+    const prefs = ctx.getPreferences();
+    const rate = MoneyService.parseDecimal(prefs.exchangeRateNioPerUsd);
     return `Ref. mensual: ${MoneyService.formatDisplay(
       summary.plannedGoalsMonthlyNio,
-      state.displayCurrency,
+      prefs.displayCurrency,
       rate,
     )} · Solo se descuenta al abonar`;
   }
@@ -167,133 +146,52 @@ function formatPlannedSummaryText(summary: BudgetSummary, ctx: AppViewContext): 
 export class GoalsView implements AppView {
   readonly tabId = TabId.METAS;
   private editingGoalId: string | null = null;
-  private selectedContributeAccountId = '';
 
-  bindEvents(ctx: AppViewContext): void {
-    ['goal-target', 'goal-monthly', 'goal-saved'].forEach((fieldId) => {
-      byId<HTMLInputElement>(fieldId).addEventListener('input', () => {
-        this.updateModalPreview(ctx);
-      });
-    });
-
-    const contributeDateInput = byId<HTMLInputElement>('contribute-goal-occurred-at');
-    const syncContributeDateLabel = () => {
-      const chipLabel = document.getElementById('contribute-goal-date-chip-label');
-      if (chipLabel) {
-        chipLabel.textContent = formatQuickDateChipLabel(contributeDateInput.value);
-      }
-    };
-    contributeDateInput.addEventListener('input', syncContributeDateLabel);
-    contributeDateInput.addEventListener('change', syncContributeDateLabel);
-
-    byId<HTMLInputElement>('contribute-goal-amount').addEventListener('input', () => {
-      this.updateContributePreview(ctx);
-    });
-
-    byId<HTMLFormElement>('goal-form').addEventListener('submit', (event) => {
-      event.preventDefault();
-      const nameInput = byId<HTMLInputElement>('goal-name');
-      const targetInput = byId<HTMLInputElement>('goal-target');
-      const monthlyInput = byId<HTMLInputElement>('goal-monthly');
-      const savedInput = byId<HTMLInputElement>('goal-saved');
-
-      const result = GoalService.addGoal(ctx.getState(), {
-        name: nameInput.value,
-        targetDisplay: targetInput.value,
-        monthlyDisplay: monthlyInput.value,
-        savedDisplay: savedInput.value,
-      });
-
-      if (!result.ok) {
-        ctx.showToast(result.error, true);
-        return;
-      }
-
-      const createdName = nameInput.value.trim();
-      nameInput.value = '';
-      targetInput.value = '';
-      monthlyInput.value = '';
-      savedInput.value = '';
-      byId('goal-preview').classList.add('hidden');
-
-      ctx.closeModal(ModalId.ADD_GOAL);
-      ctx.commitState(result.value);
-      ctx.markViewsDirty();
-      ctx.refreshShell();
-      ctx.switchTab(TabId.METAS);
-      ctx.renderActiveView();
-      ctx.showToast(`Meta "${createdName}" creada`);
-    });
-
-    byId<HTMLFormElement>('contribute-goal-form').addEventListener('submit', (event) => {
-      event.preventDefault();
-      const goalId = byId<HTMLInputElement>('contribute-goal-id').value;
-      const amountInput = byId<HTMLInputElement>('contribute-goal-amount');
-      const noteInput = byId<HTMLInputElement>('contribute-goal-note');
-      const occurredAtInput = byId<HTMLInputElement>('contribute-goal-occurred-at');
-
-      const result = GoalService.addContributionToGoal(ctx.getState(), {
-        goalId,
-        accountId: this.selectedContributeAccountId,
-        amountDisplay: amountInput.value,
-        note: noteInput.value,
-        occurredAtIso: fromDateTimeLocalInputValue(occurredAtInput.value),
-      });
-
-      if (!result.ok) {
-        ctx.showToast(result.error, true);
-        return;
-      }
-
-      const contribution = result.value;
-      ctx.setPreferredAccountId(this.selectedContributeAccountId);
-      ctx.closeModal(ModalId.CONTRIBUTE_GOAL);
-      ctx.commitState(contribution.state);
-      ctx.markViewsDirty();
-      ctx.refreshShell();
-      ctx.renderActiveView();
-
-      const formattedDeducted = MoneyService.formatNative(
-        contribution.deductedNative,
-        contribution.accountCurrency,
-      );
-      const message = contribution.completed
-        ? contribution.wasCapped
-          ? `¡Meta "${contribution.goalName}" completada! (ajustado a ${formattedDeducted})`
-          : `¡Meta "${contribution.goalName}" completada!`
-        : `+${formattedDeducted} abonados desde ${contribution.accountName}`;
-
-      ctx.showUndoToast(message, () => {
-        const undone = GoalService.removeContributionFromGoal(
-          ctx.getState(),
-          contribution.goalId,
-          contribution.contributionId,
-        );
-        if (!undone.ok) {
-          ctx.showToast(undone.error, true);
-          return;
-        }
-        ctx.commitState(undone.value);
-        ctx.markViewsDirty();
-        ctx.refreshShell();
-        ctx.renderActiveView();
-      });
-    });
+  renderTemplate(): string {
+    return `
+      <section id="view-${TabId.METAS}" class="hidden p-4 lg:p-8 space-y-4 lg:space-y-5">
+        <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs gap-2">
+          <div class="min-w-0">
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400 block">Abonado a Metas (Este Mes)</span>
+            <div id="tab-goals-total" class="text-xl lg:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">C$ 0</div>
+            <span id="tab-goals-planned" class="text-xs text-slate-400 block">Abonos libres · Solo se descuenta al abonar</span>
+          </div>
+          <button type="button" data-action="open-modal" data-modal="${ModalId.ADD_GOAL}"
+            class="min-h-11 px-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Nueva Meta</span>
+          </button>
+        </div>
+        <div id="goals-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4"></div>
+        <div id="goals-archived-section" class="hidden bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
+          <div class="space-y-0.5">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <i data-lucide="archive" class="w-4 h-4 text-slate-500"></i>
+              <span>Metas archivadas</span>
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Sus abonos se conservan intactos en tus cuentas e historial.</p>
+          </div>
+          <div id="goals-archived-list"></div>
+        </div>
+      </section>
+    `;
   }
 
-  render(ctx: AppViewContext, summary: BudgetSummary): void {
-    const state = ctx.getState();
-    const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
-    const symbol = MoneyService.getCurrencySymbol(state.displayCurrency);
+  render(ctx: AppViewContext): void {
+    const ledger = ctx.getLedger();
+    const prefs = ctx.getPreferences();
+    const summary = ctx.getSummary();
+    const rate = MoneyService.parseDecimal(prefs.exchangeRateNioPerUsd);
+    const symbol = MoneyService.getCurrencySymbol(prefs.displayCurrency);
 
     byId('tab-goals-total').textContent = MoneyService.formatDisplay(
       summary.totalGoalContributionsNio,
-      state.displayCurrency,
+      prefs.displayCurrency,
       rate,
     );
     byId('tab-goals-planned').textContent = formatPlannedSummaryText(summary, ctx);
 
-    const activeGoals = GoalService.getActiveGoals(state);
+    const activeGoals = GoalService.getActiveGoals(ledger);
     const rows: GoalCardVm[] = activeGoals.map((goal) => {
       const totals = GoalService.getGoalNativeTotals(goal);
       const calc = GoalService.calculateGoalTime(
@@ -304,25 +202,25 @@ export class GoalsView implements AppView {
       const savedDisplayVal = GoalService.toDisplayCurrency(
         totals.savedNative,
         goal.currency,
-        state.displayCurrency,
+        prefs.displayCurrency,
         rate,
       );
       const targetDisplayVal = GoalService.toDisplayCurrency(
         totals.targetNative,
         goal.currency,
-        state.displayCurrency,
+        prefs.displayCurrency,
         rate,
       );
       const remainingDisplayVal = GoalService.toDisplayCurrency(
         totals.remainingNative,
         goal.currency,
-        state.displayCurrency,
+        prefs.displayCurrency,
         rate,
       );
       const monthlyDisplayVal = GoalService.toDisplayCurrency(
         totals.monthlyNative,
         goal.currency,
-        state.displayCurrency,
+        prefs.displayCurrency,
         rate,
       );
 
@@ -332,11 +230,11 @@ export class GoalsView implements AppView {
         isDone: totals.completed,
         hasContributions: goal.contributions.length > 0,
         progressPct: totals.progressPct,
-        savedDisplay: MoneyService.formatNative(savedDisplayVal, state.displayCurrency),
-        targetDisplay: MoneyService.formatNative(targetDisplayVal, state.displayCurrency),
-        remainingDisplay: MoneyService.formatNative(remainingDisplayVal, state.displayCurrency),
+        savedDisplay: MoneyService.formatNative(savedDisplayVal, prefs.displayCurrency),
+        targetDisplay: MoneyService.formatNative(targetDisplayVal, prefs.displayCurrency),
+        remainingDisplay: MoneyService.formatNative(remainingDisplayVal, prefs.displayCurrency),
         monthlyInputVal: MoneyService.formatNativeInputValue(monthlyDisplayVal),
-        monthlyDisplay: MoneyService.formatNative(monthlyDisplayVal, state.displayCurrency),
+        monthlyDisplay: MoneyService.formatNative(monthlyDisplayVal, prefs.displayCurrency),
         hasMonthlyPlan: totals.monthlyNative.greaterThan(0),
         isEditingMonthly: this.editingGoalId === goal.id,
         symbol,
@@ -350,7 +248,7 @@ export class GoalsView implements AppView {
     const archivedSection = document.getElementById('goals-archived-section');
     const archivedList = document.getElementById('goals-archived-list');
     if (archivedSection && archivedList) {
-      const archived = GoalService.getArchivedGoals(state);
+      const archived = GoalService.getArchivedGoals(ledger);
       archivedSection.classList.toggle('hidden', archived.length === 0);
       archivedList.innerHTML = archived
         .map((goal) => {
@@ -387,14 +285,14 @@ export class GoalsView implements AppView {
     }
   }
 
-  handleAction(action: string, el: HTMLElement, ctx: AppViewContext): boolean {
-    switch (action) {
-      case 'start-edit-goal-monthly': {
+  getActions(): Readonly<Record<string, ViewActionHandler>> {
+    return {
+      'start-edit-goal-monthly': (el, ctx) => {
         const id = el.dataset.id;
         if (id) {
           this.editingGoalId = id;
-          this.render(ctx, BudgetSummaryService.calculateSummary(ctx.getState()));
-          renderIcons();
+          this.render(ctx);
+          renderIcons(byId('goals-list'));
           window.requestAnimationFrame(() => {
             const input = document.querySelector<HTMLInputElement>(
               `input[data-action="update-goal-monthly"][data-id="${id}"]`,
@@ -403,189 +301,108 @@ export class GoalsView implements AppView {
             input?.select();
           });
         }
-        return true;
-      }
-      case 'finish-edit-goal-monthly': {
+      },
+      'finish-edit-goal-monthly': (_el, ctx) => {
         ctx.flushPendingSave();
         this.editingGoalId = null;
-        this.render(ctx, BudgetSummaryService.calculateSummary(ctx.getState()));
-        renderIcons();
-        return true;
-      }
-      case 'open-contribute-goal': {
+        this.render(ctx);
+        renderIcons(byId('goals-list'));
+      },
+      'delete-goal': (el, ctx) => {
         const id = el.dataset.id;
         if (!id) {
-          return true;
+          return;
         }
-        const state = ctx.getState();
-        const goal = state.goals.find((g) => g.id === id);
-        if (!goal) {
-          ctx.showToast('No se encontró la meta seleccionada.', true);
-          return true;
+        const result = GoalService.archiveOrDeleteGoal(ctx.getLedger(), id);
+        if (!result.ok) {
+          ctx.showToast(result.error, true);
+          return;
         }
-        const totals = GoalService.getGoalNativeTotals(goal);
-        if (totals.completed) {
-          ctx.showToast('Esta meta ya fue completada.', true);
-          return true;
-        }
-
-        const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
-        const savedDisplay = GoalService.toDisplayCurrency(totals.savedNative, goal.currency, state.displayCurrency, rate);
-        const targetDisplay = GoalService.toDisplayCurrency(totals.targetNative, goal.currency, state.displayCurrency, rate);
-
-        this.selectedContributeAccountId = ctx.getPreferredAccountId();
-        byId<HTMLInputElement>('contribute-goal-id').value = goal.id;
-        byId('contribute-goal-title').textContent = `Abonar · ${goal.name}`;
-        byId('contribute-goal-subtitle').textContent = `Ahorrado ${MoneyService.formatNative(
-          savedDisplay,
-          state.displayCurrency,
-        )} / ${MoneyService.formatNative(targetDisplay, state.displayCurrency)}`;
-
-        const amountInput = byId<HTMLInputElement>('contribute-goal-amount');
-        const noteInput = byId<HTMLInputElement>('contribute-goal-note');
-        const occurredAtInput = byId<HTMLInputElement>('contribute-goal-occurred-at');
-        amountInput.value = '';
-        noteInput.value = '';
-        occurredAtInput.value = toDateTimeLocalInputValue(new Date());
-        document.getElementById('contribute-goal-date-field')?.classList.add('hidden');
-        document.getElementById('btn-contribute-goal-date-chip')?.setAttribute('aria-expanded', 'false');
-        const chipLabel = document.getElementById('contribute-goal-date-chip-label');
-        if (chipLabel) {
-          chipLabel.textContent = formatQuickDateChipLabel(occurredAtInput.value);
-        }
-        byId('contribute-goal-preview').classList.add('hidden');
-
-        this.syncContributeAccountUI(ctx);
-        ctx.openModal(ModalId.CONTRIBUTE_GOAL);
-        renderIcons();
-        return true;
-      }
-      case 'pick-contribute-account': {
-        const accountId = el.dataset.accountId;
-        if (accountId) {
-          this.selectedContributeAccountId = accountId;
-          ctx.setPreferredAccountId(accountId);
-          this.syncContributeAccountUI(ctx);
-          this.updateContributePreview(ctx);
-          renderIcons();
-        }
-        return true;
-      }
-      case 'fill-contribute-preset': {
-        const amount = el.dataset.amount ?? '';
-        const amountInput = byId<HTMLInputElement>('contribute-goal-amount');
-        if (amount) {
-          amountInput.value = amount;
-          this.updateContributePreview(ctx);
-          amountInput.focus();
-        }
-        return true;
-      }
-      case 'delete-goal': {
-        const id = el.dataset.id;
-        if (id) {
-          const result = GoalService.archiveOrDeleteGoal(ctx.getState(), id);
-          if (!result.ok) {
-            ctx.showToast(result.error, true);
-            return true;
+        const { ledger: nextLedger, deleted, goal } = result.value;
+        this.editingGoalId = null;
+        ctx.dispatchLedger(nextLedger);
+        const toastMsg = deleted
+          ? 'Meta eliminada'
+          : `Meta "${goal.name}" archivada (abonos conservados en historial)`;
+        ctx.showUndoToast(toastMsg, () => {
+          const undone = deleted
+            ? GoalService.restoreGoal(ctx.getLedger(), goal)
+            : GoalService.unarchiveGoal(ctx.getLedger(), goal.id);
+          if (!undone.ok) {
+            ctx.showToast(undone.error, true);
+            return;
           }
-          const { state: nextState, deleted, goal } = result.value;
-          this.editingGoalId = null;
-          ctx.commitState(nextState);
-          ctx.markViewsDirty();
-          ctx.refreshShell();
-          ctx.renderActiveView();
-          const toastMsg = deleted
-            ? 'Meta eliminada'
-            : `Meta "${goal.name}" archivada (abonos conservados en historial)`;
-          ctx.showUndoToast(toastMsg, () => {
-            const undone = deleted
-              ? GoalService.restoreGoal(ctx.getState(), goal)
-              : GoalService.unarchiveGoal(ctx.getState(), goal.id);
-            if (!undone.ok) {
-              ctx.showToast(undone.error, true);
-              return;
-            }
-            ctx.commitState(undone.value);
-            ctx.markViewsDirty();
-            ctx.refreshShell();
-            ctx.renderActiveView();
-          });
-        }
-        return true;
-      }
-      case 'unarchive-goal': {
+          ctx.dispatchLedger(undone.value);
+        });
+      },
+      'unarchive-goal': (el, ctx) => {
         const id = el.dataset.id;
         if (!id) {
-          return true;
+          return;
         }
-        const result = GoalService.unarchiveGoal(ctx.getState(), id);
+        const result = GoalService.unarchiveGoal(ctx.getLedger(), id);
         if (!result.ok) {
           ctx.showToast(result.error, true);
-          return true;
+          return;
         }
-        ctx.commitState(result.value);
-        ctx.markViewsDirty();
-        ctx.refreshShell();
-        ctx.renderActiveView();
+        ctx.dispatchLedger(result.value);
         ctx.showToast('Meta reactivada');
-        return true;
-      }
-      case 'refund-goal': {
+      },
+      'refund-goal': (el, ctx) => {
         const id = el.dataset.id;
         if (!id) {
-          return true;
+          return;
         }
-        const state = ctx.getState();
-        const target = state.goals.find((g) => g.id === id);
+        const ledger = ctx.getLedger();
+        const target = ledger.goals.find((g) => g.id === id);
         if (!target) {
-          return true;
+          return;
         }
-        const result = GoalService.refundAndDeleteGoal(state, id);
+        const result = GoalService.refundAndDeleteGoal(ledger, id);
         if (!result.ok) {
           ctx.showToast(result.error, true);
-          return true;
+          return;
         }
-        ctx.commitState(result.value);
-        ctx.markViewsDirty();
-        ctx.refreshShell();
-        ctx.renderActiveView();
+        ctx.dispatchLedger(result.value);
         ctx.showUndoToast(`Meta "${target.name}" cancelada y abonos reembolsados`, () => {
-          const restored = GoalService.restoreGoal(ctx.getState(), target);
+          const restored = GoalService.restoreGoal(ctx.getLedger(), target);
           if (!restored.ok) {
             ctx.showToast(restored.error, true);
             return;
           }
-          ctx.commitState(restored.value);
-          ctx.markViewsDirty();
-          ctx.refreshShell();
-          ctx.renderActiveView();
+          ctx.dispatchLedger(restored.value);
         });
-        return true;
-      }
-      default:
-        return false;
-    }
+      },
+    };
   }
 
   handleInlineInput(action: string, id: string, value: string, ctx: AppViewContext): boolean {
     if (action !== 'update-goal-monthly') {
       return false;
     }
-    const result = GoalService.updateGoalMonthly(ctx.getState(), id, value);
+    const prefs = ctx.getPreferences();
+    const result = GoalService.updateGoalMonthly(
+      ctx.getLedger(),
+      id,
+      value,
+      prefs.displayCurrency,
+      prefs.exchangeRateNioPerUsd,
+    );
     if (!result.ok) {
       return true;
     }
 
-    const nextState = result.value;
-    ctx.commitInlineState(nextState);
-    const summary = BudgetSummaryService.calculateSummary(nextState);
-    ctx.markViewsDirty([TabId.RESUMEN]);
-    ctx.refreshShell(summary);
+    const nextLedger = result.value;
+    ctx.dispatchLedger(nextLedger, {
+      inline: true,
+      dirtyTabs: [TabId.RESUMEN],
+      refreshShell: true,
+      render: false,
+    });
 
-    byId('tab-goals-planned').textContent = formatPlannedSummaryText(summary, ctx);
+    byId('tab-goals-planned').textContent = formatPlannedSummaryText(ctx.getSummary(), ctx);
 
-    const updated = nextState.goals.find((g) => g.id === id);
+    const updated = nextLedger.goals.find((g) => g.id === id);
     if (updated) {
       const totals = GoalService.getGoalNativeTotals(updated);
       const calc = GoalService.calculateGoalTime(
@@ -612,141 +429,13 @@ export class GoalsView implements AppView {
     }
     if (this.editingGoalId === id) {
       this.editingGoalId = null;
-      this.render(ctx, BudgetSummaryService.calculateSummary(ctx.getState()));
-      renderIcons();
+      this.render(ctx);
+      renderIcons(byId('goals-list'));
     }
     return true;
   }
 
   resetFilters(): void {
     this.editingGoalId = null;
-  }
-
-  private syncContributeAccountUI(ctx: AppViewContext): void {
-    const state = ctx.getState();
-    const goalId = byId<HTMLInputElement>('contribute-goal-id').value;
-    const goal = state.goals.find((g) => g.id === goalId);
-    const activeBalances = AccountService.calculateAccountBalances(state).filter((b) => !b.account.isArchived);
-    const chosen =
-      activeBalances.find((b) => b.account.id === this.selectedContributeAccountId) ?? activeBalances[0];
-    if (!chosen || !goal) {
-      return;
-    }
-    this.selectedContributeAccountId = chosen.account.id;
-    const account = chosen.account;
-    const effectiveRate = MoneyService.parseDecimal(chosen.effectiveRate);
-
-    byId('contribute-goal-account-grid').innerHTML = renderAccountChipsHtml(
-      activeBalances,
-      this.selectedContributeAccountId,
-      'pick-contribute-account',
-      'emerald',
-    );
-    byId('contribute-goal-currency-symbol').textContent = MoneyService.getCurrencySymbol(account.currency);
-    byId('contribute-goal-account-available').textContent = `Disp: ${MoneyService.formatNative(
-      chosen.balanceNative,
-      account.currency,
-    )}`;
-
-    const totals = GoalService.getGoalNativeTotals(goal);
-    const remainingInAccount = AccountService.convertTransferAmount(
-      totals.remainingNative,
-      goal.currency,
-      account.currency,
-      effectiveRate,
-    );
-
-    byId('contribute-goal-remaining').textContent = `Faltan ${MoneyService.formatNative(
-      remainingInAccount,
-      account.currency,
-    )}`;
-
-    const presets: ContributePresetVm[] = [];
-    if (totals.monthlyNative.greaterThan(0) && totals.monthlyNative.lessThan(totals.remainingNative)) {
-      const monthlyInAccount = AccountService.convertTransferAmount(
-        totals.monthlyNative,
-        goal.currency,
-        account.currency,
-        effectiveRate,
-      );
-      presets.push({
-        label: `Sugerido: ${MoneyService.formatNative(monthlyInAccount, account.currency)}`,
-        amountInputVal: MoneyService.formatNativeInputValue(monthlyInAccount),
-      });
-    }
-    presets.push({
-      label: `Completar: ${MoneyService.formatNative(remainingInAccount, account.currency)}`,
-      amountInputVal: MoneyService.formatNativeInputValue(remainingInAccount),
-    });
-    byId('contribute-goal-presets').innerHTML = renderContributePresetsHtml(presets);
-  }
-
-  private updateContributePreview(ctx: AppViewContext): void {
-    const previewBox = byId('contribute-goal-preview');
-    const previewText = byId('contribute-goal-preview-text');
-    const goalId = byId<HTMLInputElement>('contribute-goal-id').value;
-    const rawAmount = byId<HTMLInputElement>('contribute-goal-amount').value;
-    const state = ctx.getState();
-
-    const previewRes = GoalService.previewContribution(
-      state,
-      goalId,
-      this.selectedContributeAccountId,
-      rawAmount,
-    );
-    if (!previewRes.ok) {
-      previewBox.classList.add('hidden');
-      return;
-    }
-
-    const p = previewRes.value;
-    const displayRate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
-    const nextSavedDisplay = MoneyService.formatNative(
-      GoalService.toDisplayCurrency(p.nextSavedNative, p.goal.currency, state.displayCurrency, displayRate),
-      state.displayCurrency,
-    );
-    const targetDisplay = MoneyService.formatNative(
-      GoalService.toDisplayCurrency(p.targetNative, p.goal.currency, state.displayCurrency, displayRate),
-      state.displayCurrency,
-    );
-    const rateNote =
-      p.account.currency === CurrencyCode.USD || p.account.currency !== p.goal.currency
-        ? ` (tasa ${p.effectiveRateStr})`
-        : '';
-
-    if (p.wasCapped) {
-      const cappedDisplay = MoneyService.formatNative(p.deductedNative, p.account.currency);
-      previewText.textContent = `Se aplicarán ${cappedDisplay}${rateNote} para completar la meta (${nextSavedDisplay} / ${targetDisplay} · 100%).`;
-    } else if (p.completed) {
-      previewText.textContent = `¡Completarás esta meta! (${nextSavedDisplay} / ${targetDisplay} · 100%).`;
-    } else {
-      previewText.textContent = `Nuevo avance: ${nextSavedDisplay} / ${targetDisplay} (${p.nextPct}%)${rateNote}.`;
-    }
-    previewBox.classList.remove('hidden');
-  }
-
-  private updateModalPreview(ctx: AppViewContext): void {
-    const state = ctx.getState();
-    const targetRaw = byId<HTMLInputElement>('goal-target').value;
-    const monthlyRaw = byId<HTMLInputElement>('goal-monthly').value;
-    const savedRaw = byId<HTMLInputElement>('goal-saved').value;
-    const previewBox = byId('goal-preview');
-
-    const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
-    const targetDec = MoneyService.parseDecimal(targetRaw);
-    const monthlyDec = MoneyService.parseDecimal(monthlyRaw);
-    const savedDec = MoneyService.parseDecimal(savedRaw);
-
-    if (targetDec.greaterThan(0) && monthlyDec.greaterThan(0)) {
-      const targetNio = MoneyService.toBaseNio(targetDec, state.displayCurrency, rate);
-      const monthlyNio = MoneyService.toBaseNio(monthlyDec, state.displayCurrency, rate);
-      const savedNio = MoneyService.toBaseNio(savedDec, state.displayCurrency, rate);
-
-      const calc = GoalService.calculateGoalTime(targetNio, monthlyNio, savedNio);
-      previewBox.classList.remove('hidden');
-      byId('goal-preview-time').textContent = calc.completed ? calc.label : `${calc.label} (${calc.dateLabel})`;
-    } else {
-      previewBox.classList.add('hidden');
-    }
   }
 }

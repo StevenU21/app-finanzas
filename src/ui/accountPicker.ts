@@ -2,11 +2,12 @@ import type { AccountBalanceSummary } from '../domain/dtos';
 import { AccountType, CurrencyCode } from '../domain/enums';
 import { MoneyService } from '../domain/money';
 import { escapeHtml } from './dom';
+import type { AppIconName } from './icons';
 
 export interface AccountTypeMeta {
   readonly code: AccountType;
   readonly label: string;
-  readonly icon: string;
+  readonly icon: AppIconName;
 }
 
 export const ACCOUNT_TYPES: readonly AccountTypeMeta[] = [

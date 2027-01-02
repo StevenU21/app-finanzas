@@ -4,12 +4,12 @@ import { isExpenseCategory } from '../domain/categories';
 import { toIsoTimestamp, tryParseIsoTimestamp } from '../domain/dateUtils';
 import {
   DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
-  composeBudgetState,
   createDefaultAccount,
-  createDefaultDevicePreferences,
   type AccountItem,
-  type BudgetState,
+  type BackupBundle,
+  type BackupSettings,
   type DailyExpenseItem,
+  type DecimalAmountString,
   type DevicePreferences,
   type GoalContribution,
   type GoalItem,
@@ -21,9 +21,14 @@ import {
 import { CurrencyCode, ExpenseCategory, GoalStatus, IncomeCategory, ThemeMode } from '../domain/enums';
 import { isIncomeCategory } from '../domain/incomeCategories';
 import { MoneyService } from '../domain/money';
-import { formatOriginDecimal } from '../domain/result';
 
 const ZERO = new Decimal(0);
+
+interface LegacyOriginFallback {
+  readonly originalCurrency?: CurrencyCode;
+  readonly originalAmount?: string;
+  readonly recordedExchangeRate?: string;
+}
 
 function isValidCurrency(val: unknown): val is CurrencyCode {
   return val === CurrencyCode.NIO || val === CurrencyCode.USD;
@@ -45,7 +50,7 @@ function sanitizeOptionalPositiveDecimalString(val: unknown): string | undefined
   if (!parsed || parsed.lessThanOrEqualTo(0)) {
     return undefined;
   }
-  return formatOriginDecimal(parsed);
+  return MoneyService.formatTrimmedDecimal(parsed);
 }
 
 function sanitizeOptionalNonNegativeDecimalString(val: unknown): string | undefined {
@@ -56,38 +61,20 @@ function sanitizeOptionalNonNegativeDecimalString(val: unknown): string | undefi
   if (!parsed) {
     return undefined;
   }
-  return formatOriginDecimal(parsed);
+  return MoneyService.formatTrimmedDecimal(parsed);
 }
 
-function sanitizeOriginAmountMeta(record: Record<string, unknown>): {
-  readonly originalCurrency?: CurrencyCode;
-  readonly originalAmount?: string;
-  readonly recordedExchangeRate?: string;
-} {
+/**
+ * Read-only helper for upgrading legacy v4 records that carried original* metadata before
+ * accountAmount/targetNative became the single source of truth. Never re-emitted on output.
+ */
+function readLegacyOriginFallback(record: Record<string, unknown>): LegacyOriginFallback {
   const originalCurrency = isValidCurrency(record.originalCurrency) ? record.originalCurrency : undefined;
   const originalAmount = sanitizeOptionalNonNegativeDecimalString(record.originalAmount);
   const recordedExchangeRate = sanitizeOptionalPositiveDecimalString(record.recordedExchangeRate);
   return {
     ...(originalCurrency !== undefined ? { originalCurrency } : {}),
     ...(originalAmount !== undefined ? { originalAmount } : {}),
-    ...(recordedExchangeRate !== undefined ? { recordedExchangeRate } : {}),
-  };
-}
-
-function sanitizeOriginGoalMeta(record: Record<string, unknown>): {
-  readonly originalCurrency?: CurrencyCode;
-  readonly originalTarget?: string;
-  readonly originalMonthly?: string;
-  readonly recordedExchangeRate?: string;
-} {
-  const originalCurrency = isValidCurrency(record.originalCurrency) ? record.originalCurrency : undefined;
-  const originalTarget = sanitizeOptionalNonNegativeDecimalString(record.originalTarget);
-  const originalMonthly = sanitizeOptionalNonNegativeDecimalString(record.originalMonthly);
-  const recordedExchangeRate = sanitizeOptionalPositiveDecimalString(record.recordedExchangeRate);
-  return {
-    ...(originalCurrency !== undefined ? { originalCurrency } : {}),
-    ...(originalTarget !== undefined ? { originalTarget } : {}),
-    ...(originalMonthly !== undefined ? { originalMonthly } : {}),
     ...(recordedExchangeRate !== undefined ? { recordedExchangeRate } : {}),
   };
 }
@@ -155,26 +142,22 @@ function resolveItemAccountAmount(
   rawAccountAmount: unknown,
   amountNio: string,
   account: AccountItem,
-  originMeta: {
-    readonly originalCurrency?: CurrencyCode;
-    readonly originalAmount?: string;
-    readonly recordedExchangeRate?: string;
-  },
+  legacyFallback: LegacyOriginFallback,
   fallbackRate: string,
-): string {
+): DecimalAmountString {
   if (typeof rawAccountAmount === 'string' || typeof rawAccountAmount === 'number') {
     const parsed = MoneyService.tryParseNonNegative(rawAccountAmount);
     if (parsed !== null) {
       return MoneyService.toNativeDecimalString(parsed);
     }
   }
-  if (originMeta.originalCurrency === account.currency && originMeta.originalAmount !== undefined) {
-    const orig = MoneyService.tryParseNonNegative(originMeta.originalAmount);
+  if (legacyFallback.originalCurrency === account.currency && legacyFallback.originalAmount !== undefined) {
+    const orig = MoneyService.tryParseNonNegative(legacyFallback.originalAmount);
     if (orig !== null) {
       return MoneyService.toNativeDecimalString(orig);
     }
   }
-  const rateStr = originMeta.recordedExchangeRate ?? account.exchangeRateNioPerUsd ?? fallbackRate;
+  const rateStr = legacyFallback.recordedExchangeRate ?? account.exchangeRateNioPerUsd ?? fallbackRate;
   const converted = MoneyService.fromBaseNio(
     amountNio,
     account.currency,
@@ -245,16 +228,15 @@ function sanitizeVariableIncomes(
       const amountNio = MoneyService.toNonNegativeNioString(
         typeof v.amountNio === 'string' || typeof v.amountNio === 'number' ? v.amountNio : 0,
       );
-      const originMeta = sanitizeOriginAmountMeta(v);
+      const legacyFallback = readLegacyOriginFallback(v);
       return {
         id: typeof v.id === 'string' && v.id ? v.id : `vinc-restored-${idx}`,
         accountId: account.id,
-        accountAmount: resolveItemAccountAmount(v.accountAmount, amountNio, account, originMeta, fallbackRate),
+        accountAmount: resolveItemAccountAmount(v.accountAmount, amountNio, account, legacyFallback, fallbackRate),
         detail: (v.detail as string).trim(),
         amountNio,
         category: isIncomeCategory(v.category) ? v.category : IncomeCategory.OTROS,
         occurredAt: sanitizeIso(v.occurredAt, nowIso),
-        ...originMeta,
         createdAt: sanitizeIso(v.createdAt, nowIso),
         updatedAt: sanitizeIso(v.updatedAt, nowIso),
       };
@@ -279,17 +261,16 @@ export function sanitizeDailyExpenses(
       const amountNio = MoneyService.toNonNegativeNioString(
         typeof d.amountNio === 'string' || typeof d.amountNio === 'number' ? d.amountNio : 0,
       );
-      const originMeta = sanitizeOriginAmountMeta(d);
+      const legacyFallback = readLegacyOriginFallback(d);
       return {
         id: typeof d.id === 'string' && d.id ? d.id : `dexp-restored-${idx}`,
         accountId: account.id,
-        accountAmount: resolveItemAccountAmount(d.accountAmount, amountNio, account, originMeta, fallbackRate),
+        accountAmount: resolveItemAccountAmount(d.accountAmount, amountNio, account, legacyFallback, fallbackRate),
         detail: (d.detail as string).trim(),
         amountNio,
         // Never silently drop expense records with unknown/legacy categories; preserve under OTROS
         category: isExpenseCategory(d.category) ? d.category : ExpenseCategory.OTROS,
         occurredAt: sanitizeIso(d.occurredAt, nowIso),
-        ...originMeta,
         createdAt: sanitizeIso(d.createdAt, nowIso),
         updatedAt: sanitizeIso(d.updatedAt, nowIso),
       };
@@ -299,12 +280,19 @@ export function sanitizeDailyExpenses(
 
 function resolveGoalNativeField(
   rawNative: unknown,
+  legacyOriginal: unknown,
   nioFallback: string,
   currency: CurrencyCode,
   rateDec: Decimal,
 ): Decimal {
   if (typeof rawNative === 'string' || typeof rawNative === 'number') {
     const parsed = MoneyService.tryParseNonNegative(rawNative);
+    if (parsed !== null) {
+      return MoneyService.quantize(parsed);
+    }
+  }
+  if (typeof legacyOriginal === 'string' || typeof legacyOriginal === 'number') {
+    const parsed = MoneyService.tryParseNonNegative(legacyOriginal);
     if (parsed !== null) {
       return MoneyService.quantize(parsed);
     }
@@ -330,9 +318,13 @@ export function sanitizeGoals(
   return rawGoals
     .filter((g): g is Record<string, unknown> => Boolean(g && typeof g === 'object' && typeof g.name === 'string'))
     .map((g, idx) => {
-      const originGoalMeta = sanitizeOriginGoalMeta(g);
-      const currency = isValidCurrency(g.currency) ? g.currency : CurrencyCode.NIO;
-      const goalRateStr = originGoalMeta.recordedExchangeRate ?? fallbackRate;
+      const legacyGoalRate = sanitizeOptionalPositiveDecimalString(g.recordedExchangeRate);
+      const currency = isValidCurrency(g.currency)
+        ? g.currency
+        : isValidCurrency(g.originalCurrency)
+          ? g.originalCurrency
+          : CurrencyCode.NIO;
+      const goalRateStr = legacyGoalRate ?? fallbackRate;
       const goalRateDec = MoneyService.parseDecimal(goalRateStr);
 
       const rawTargetNio = MoneyService.toNonNegativeNioString(
@@ -345,8 +337,21 @@ export function sanitizeGoals(
         typeof g.savedNio === 'string' || typeof g.savedNio === 'number' ? g.savedNio : 0,
       );
 
-      const targetNativeDec = resolveGoalNativeField(g.targetNative, rawTargetNio, currency, goalRateDec);
-      const monthlyNativeDec = resolveGoalNativeField(g.monthlyNative, rawMonthlyNio, currency, goalRateDec);
+      const legacyOrigCurrencyMatches = !isValidCurrency(g.originalCurrency) || g.originalCurrency === currency;
+      const targetNativeDec = resolveGoalNativeField(
+        g.targetNative,
+        legacyOrigCurrencyMatches ? g.originalTarget : undefined,
+        rawTargetNio,
+        currency,
+        goalRateDec,
+      );
+      const monthlyNativeDec = resolveGoalNativeField(
+        g.monthlyNative,
+        legacyOrigCurrencyMatches ? g.originalMonthly : undefined,
+        rawMonthlyNio,
+        currency,
+        goalRateDec,
+      );
 
       let contributionsNativeSum = ZERO;
       const contributions: GoalContribution[] = Array.isArray(g.contributions)
@@ -357,13 +362,14 @@ export function sanitizeGoals(
               const amountNio = MoneyService.toNonNegativeNioString(
                 typeof c.amountNio === 'string' || typeof c.amountNio === 'number' ? c.amountNio : 0,
               );
-              const originMeta = sanitizeOriginAmountMeta(c);
+              const legacyFallback = readLegacyOriginFallback(c);
               const trimmedNote = typeof c.note === 'string' ? c.note.trim() : '';
               const contribRateDec = MoneyService.parseDecimal(
-                originMeta.recordedExchangeRate ?? account.exchangeRateNioPerUsd ?? goalRateStr,
+                legacyFallback.recordedExchangeRate ?? account.exchangeRateNioPerUsd ?? goalRateStr,
               );
               const goalAmountNativeDec = resolveGoalNativeField(
                 c.goalAmountNative,
+                legacyFallback.originalCurrency === currency ? legacyFallback.originalAmount : undefined,
                 amountNio,
                 currency,
                 contribRateDec,
@@ -372,11 +378,16 @@ export function sanitizeGoals(
               return {
                 id: typeof c.id === 'string' && c.id ? c.id : `contrib-${idx}-${cIdx}`,
                 accountId: account.id,
-                accountAmount: resolveItemAccountAmount(c.accountAmount, amountNio, account, originMeta, fallbackRate),
+                accountAmount: resolveItemAccountAmount(
+                  c.accountAmount,
+                  amountNio,
+                  account,
+                  legacyFallback,
+                  fallbackRate,
+                ),
                 goalAmountNative: MoneyService.toNativeDecimalString(goalAmountNativeDec),
                 amountNio,
                 ...(trimmedNote ? { note: trimmedNote } : {}),
-                ...originMeta,
                 createdAt: sanitizeIso(c.createdAt, nowIso),
               };
             })
@@ -388,7 +399,7 @@ export function sanitizeGoals(
         const parsedInit = MoneyService.tryParseNonNegative(g.initialSavedNative);
         initialSavedDec = parsedInit ? MoneyService.quantize(parsedInit) : ZERO;
       } else {
-        const declaredSavedNative = resolveGoalNativeField(undefined, rawSavedNio, currency, goalRateDec);
+        const declaredSavedNative = resolveGoalNativeField(undefined, undefined, rawSavedNio, currency, goalRateDec);
         initialSavedDec = MoneyService.quantize(Decimal.max(ZERO, declaredSavedNative.minus(contributionsNativeSum)));
       }
 
@@ -425,7 +436,6 @@ export function sanitizeGoals(
         monthlyNio,
         savedNio,
         contributions,
-        ...originGoalMeta,
         createdAt: sanitizeIso(g.createdAt, nowIso),
         updatedAt: sanitizeIso(g.updatedAt, nowIso),
       };
@@ -442,7 +452,7 @@ export function sanitizeCommonMeta(data: Record<string, unknown>, nowIso: IsoTim
       : DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
   );
   const exchangeRateNioPerUsd = parsedRate.greaterThan(0)
-    ? formatOriginDecimal(parsedRate)
+    ? MoneyService.formatTrimmedDecimal(parsedRate)
     : DEFAULT_EXCHANGE_RATE_NIO_PER_USD;
 
   return {
@@ -450,6 +460,15 @@ export function sanitizeCommonMeta(data: Record<string, unknown>, nowIso: IsoTim
     theme,
     exchangeRateNioPerUsd,
     updatedAt: sanitizeIso(data.updatedAt, nowIso),
+  };
+}
+
+export function sanitizeBackupSettings(raw: unknown): BackupSettings {
+  const data = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const meta = sanitizeCommonMeta(data, toIsoTimestamp());
+  return {
+    displayCurrency: meta.displayCurrency,
+    exchangeRateNioPerUsd: meta.exchangeRateNioPerUsd,
   };
 }
 
@@ -523,11 +542,7 @@ export function sanitizeLedgerData(raw: unknown, preferredFallbackRate?: string)
 
   // Invariant guard: an archived account with a non-zero balance must never remain hidden
   if (accounts.some((a) => a.isArchived)) {
-    const tempState = composeBudgetState(ledger, {
-      ...createDefaultDevicePreferences(nowIso),
-      exchangeRateNioPerUsd: fallbackRate,
-    });
-    const balances = AccountService.calculateAccountBalances(tempState);
+    const balances = AccountService.calculateAccountBalances(ledger, fallbackRate);
     const nonZeroArchivedIds = new Set(
       balances
         .filter((b) => b.account.isArchived && !MoneyService.parseDecimal(b.balanceNative).isZero())
@@ -546,12 +561,30 @@ export function sanitizeLedgerData(raw: unknown, preferredFallbackRate?: string)
   return ledger;
 }
 
-export function sanitizeV4State(raw: unknown): BudgetState | null {
-  const preferences = sanitizeDevicePreferences(raw);
-  const ledger = sanitizeLedgerData(raw, preferences?.exchangeRateNioPerUsd);
-  if (!ledger) {
+/**
+ * Sanitizes either a v2 structured backup payload (`{ ledger, settings }`)
+ * or a legacy flat v4 backup payload (`{ schemaVersion: 4, displayCurrency, ... }`),
+ * strictly excluding device-local theme preferences.
+ */
+export function sanitizeV4Backup(raw: unknown): BackupBundle | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return null;
   }
 
-  return composeBudgetState(ledger, preferences ?? createDefaultDevicePreferences(ledger.updatedAt));
+  const record = raw as Record<string, unknown>;
+  if ('ledger' in record) {
+    const settings = sanitizeBackupSettings(record.settings);
+    const ledger = sanitizeLedgerData(record.ledger, settings.exchangeRateNioPerUsd);
+    if (!ledger) {
+      return null;
+    }
+    return { ledger, settings };
+  }
+
+  const settings = sanitizeBackupSettings(record);
+  const ledger = sanitizeLedgerData(record, settings.exchangeRateNioPerUsd);
+  if (!ledger) {
+    return null;
+  }
+  return { ledger, settings };
 }

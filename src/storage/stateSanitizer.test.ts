@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_ACCOUNT_ID, DEFAULT_EXCHANGE_RATE_NIO_PER_USD } from '../domain/dtos';
 import { CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from '../domain/enums';
 import { migrateV2OrV3ToV4 } from './legacyMigrations';
-import { sanitizeDevicePreferences, sanitizeLedgerData, sanitizeV4State } from './stateSanitizer';
+import { sanitizeDevicePreferences, sanitizeLedgerData, sanitizeV4Backup } from './stateSanitizer';
 
 describe('stateSanitizer', () => {
   it('sanitizeDevicePreferences rejects invalid payloads and falls back safely on bad fields', () => {
@@ -86,7 +86,7 @@ describe('stateSanitizer', () => {
     expect(sanitized?.dailyExpenses[1]?.accountAmount).toBe('220.0000');
   });
 
-  it('sanitizeLedgerData cleans corrupted goals, contributions, and preserves raw XSS strings for UI escaping', () => {
+  it('migrates legacy original* metadata into native fields on read and strips dead original* fields from sanitized output', () => {
     const validIso = '2026-11-12T09:00:00.000Z';
     const sanitized = sanitizeLedgerData({
       schemaVersion: 4,
@@ -96,6 +96,9 @@ describe('stateSanitizer', () => {
           detail: '<img src=x onerror=alert(1)>',
           amountNio: '100',
           category: IncomeCategory.SALARIO,
+          originalCurrency: CurrencyCode.NIO,
+          originalAmount: '100',
+          recordedExchangeRate: '36.6243',
           occurredAt: validIso,
           createdAt: validIso,
           updatedAt: validIso,
@@ -142,20 +145,23 @@ describe('stateSanitizer', () => {
 
     expect(sanitized).not.toBeNull();
     expect(sanitized?.variableIncomes[0]?.detail).toBe('<img src=x onerror=alert(1)>');
+    expect('originalCurrency' in sanitized!.variableIncomes[0]!).toBe(false);
+    expect('originalAmount' in sanitized!.variableIncomes[0]!).toBe(false);
+    expect('recordedExchangeRate' in sanitized!.variableIncomes[0]!).toBe(false);
     expect(sanitized?.goals).toHaveLength(1);
 
     const goal = sanitized!.goals[0]!;
     expect(goal.id).toBe('goal-restored-0');
     expect(goal.name).toBe('Fondo Emergencia');
-    expect(goal.targetNio).toBe('0.0000');
-    expect(goal.monthlyNio).toBe('0.0000');
-    // Saved amount is clamped strictly to target (0) instead of allowing saved > target
-    expect(goal.savedNio).toBe('0.0000');
-    expect(goal.initialSavedNative).toBe('0.0000');
-    expect(goal.originalCurrency).toBe(CurrencyCode.USD);
-    expect(goal.originalTarget).toBe('500');
-    expect(goal.originalMonthly).toBeUndefined();
-    expect(goal.recordedExchangeRate).toBe('36.6243');
+    // Legacy originalCurrency + originalTarget rescued into native fields
+    expect(goal.currency).toBe(CurrencyCode.USD);
+    expect(goal.targetNative).toBe('500.0000');
+    expect(goal.monthlyNative).toBe('0.0000');
+    // Dead legacy fields are stripped from sanitized output
+    expect('originalCurrency' in goal).toBe(false);
+    expect('originalTarget' in goal).toBe(false);
+    expect('originalMonthly' in goal).toBe(false);
+    expect('recordedExchangeRate' in goal).toBe(false);
     expect(Number.isNaN(new Date(goal.createdAt).getTime())).toBe(false);
     expect(goal.contributions).toHaveLength(2);
     expect(goal.contributions[0]?.id).toBe('contrib-0-0');
@@ -163,15 +169,16 @@ describe('stateSanitizer', () => {
     expect(goal.contributions[0]?.note).toBeUndefined();
     expect(Number.isNaN(new Date(goal.contributions[0]!.createdAt).getTime())).toBe(false);
     expect(goal.contributions[1]?.amountNio).toBe('100.2500');
+    expect(goal.contributions[1]?.goalAmountNative).toBe('2.7400');
     expect(goal.contributions[1]?.note).toBe('Aporte extra');
-    expect(goal.contributions[1]?.originalCurrency).toBe(CurrencyCode.USD);
-    expect(goal.contributions[1]?.originalAmount).toBe('2.74');
-    expect(goal.contributions[1]?.recordedExchangeRate).toBe('36.6243');
+    expect('originalCurrency' in goal.contributions[1]!).toBe(false);
+    expect('originalAmount' in goal.contributions[1]!).toBe(false);
+    expect('recordedExchangeRate' in goal.contributions[1]!).toBe(false);
   });
 
-  it('sanitizeV4State composes ledger and preferences while preserving ledger updatedAt', () => {
+  it('sanitizeV4Backup extracts ledger and currency settings cleanly without theme leakage', () => {
     const ledgerUpdatedAt = '2026-11-20T08:00:00.000Z';
-    const state = sanitizeV4State({
+    const bundle = sanitizeV4Backup({
       schemaVersion: 4,
       variableIncomes: [],
       dailyExpenses: [],
@@ -182,10 +189,12 @@ describe('stateSanitizer', () => {
       exchangeRateNioPerUsd: '36.6243',
     });
 
-    expect(state).not.toBeNull();
-    expect(state?.theme).toBe(ThemeMode.DARK);
-    expect(state?.displayCurrency).toBe(CurrencyCode.USD);
-    expect(state?.updatedAt).toBe(ledgerUpdatedAt);
+    expect(bundle).not.toBeNull();
+    expect(bundle?.settings.displayCurrency).toBe(CurrencyCode.USD);
+    expect(bundle?.settings.exchangeRateNioPerUsd).toBe('36.6243');
+    expect(bundle?.ledger.updatedAt).toBe(ledgerUpdatedAt);
+    expect('theme' in bundle!.settings).toBe(false);
+    expect('theme' in bundle!.ledger).toBe(false);
   });
 
   it('migrateV2OrV3ToV4 rejects non-v2/v3 payloads and migrates legacy v2/v3 data cleanly', () => {
@@ -211,11 +220,12 @@ describe('stateSanitizer', () => {
       updatedAt: '2026-10-05T10:00:00.000Z',
     });
 
-    expect(v3?.schemaVersion).toBe(4);
-    expect(v3?.variableIncomes[0]?.amountNio).toBe('15000.0000');
-    expect(v3?.dailyExpenses).toHaveLength(2);
-    expect(v3?.dailyExpenses[0]?.detail).toBe('Internet');
-    expect(v3?.dailyExpenses[1]?.detail).toBe('Café');
+    expect(v3?.ledger.schemaVersion).toBe(4);
+    expect(v3?.settings.displayCurrency).toBe(CurrencyCode.USD);
+    expect(v3?.ledger.variableIncomes[0]?.amountNio).toBe('15000.0000');
+    expect(v3?.ledger.dailyExpenses).toHaveLength(2);
+    expect(v3?.ledger.dailyExpenses[0]?.detail).toBe('Internet');
+    expect(v3?.ledger.dailyExpenses[1]?.detail).toBe('Café');
   });
 
   it('reconciles goal savedNio against contributions/target, uses preferredFallbackRate, filters zero-dest transfers, and auto-unarchives non-zero accounts', () => {

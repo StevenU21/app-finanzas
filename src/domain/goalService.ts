@@ -1,20 +1,22 @@
 import Decimal from 'decimal.js';
 import { AccountService } from './accountService';
 import { MONTH_NAMES_SHORT, toIsoTimestamp, tryParseIsoTimestamp } from './dateUtils';
-import type {
-  AccountItem,
-  AddGoalContributionDto,
-  BudgetState,
-  CreateGoalDto,
-  GoalContribution,
-  GoalItem,
-  GoalTimeline,
-  IsoTimestampString,
-  NioDecimalString,
+import {
+  DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
+  type AccountItem,
+  type AddGoalContributionDto,
+  type CreateGoalDto,
+  type DecimalAmountString,
+  type GoalContribution,
+  type GoalItem,
+  type GoalTimeline,
+  type IsoTimestampString,
+  type LedgerData,
+  type NioDecimalString,
 } from './dtos';
 import { CurrencyCode, GoalStatus } from './enums';
 import { MoneyService } from './money';
-import { createDomainId, fail, formatOriginDecimal, ok, type DomainResult } from './result';
+import { createDomainId, fail, ok, type DomainResult } from './result';
 
 const ZERO = new Decimal(0);
 const VALID_GOAL_STATUSES = new Set<string>(Object.values(GoalStatus));
@@ -48,20 +50,20 @@ export interface GoalContributionPreview {
 }
 
 export interface AddContributionResult {
-  readonly state: BudgetState;
+  readonly ledger: LedgerData;
   readonly contributionId: string;
   readonly goalId: string;
   readonly goalName: string;
   readonly accountName: string;
   readonly accountCurrency: CurrencyCode;
-  readonly deductedNative: string;
+  readonly deductedNative: DecimalAmountString;
   readonly addedNio: NioDecimalString;
   readonly completed: boolean;
   readonly wasCapped: boolean;
 }
 
 export interface ArchiveOrDeleteGoalResult {
-  readonly state: BudgetState;
+  readonly ledger: LedgerData;
   readonly deleted: boolean;
   readonly goal: GoalItem;
 }
@@ -83,12 +85,12 @@ function convertBetweenCurrencies(
 }
 
 export const GoalService = {
-  getActiveGoals(state: Pick<BudgetState, 'goals'>): readonly GoalItem[] {
-    return state.goals.filter((g) => g.status !== GoalStatus.ARCHIVED);
+  getActiveGoals(ledger: Pick<LedgerData, 'goals'>): readonly GoalItem[] {
+    return ledger.goals.filter((g) => g.status !== GoalStatus.ARCHIVED);
   },
 
-  getArchivedGoals(state: Pick<BudgetState, 'goals'>): readonly GoalItem[] {
-    return state.goals.filter((g) => g.status === GoalStatus.ARCHIVED);
+  getArchivedGoals(ledger: Pick<LedgerData, 'goals'>): readonly GoalItem[] {
+    return ledger.goals.filter((g) => g.status === GoalStatus.ARCHIVED);
   },
 
   getGoalNativeTotals(goal: GoalItem): GoalNativeTotals {
@@ -188,10 +190,12 @@ export const GoalService = {
   },
 
   addGoal(
-    state: BudgetState,
+    ledger: LedgerData,
     dto: CreateGoalDto,
+    globalExchangeRate: string = DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
+    defaultCurrency: CurrencyCode = CurrencyCode.NIO,
     nowIso: IsoTimestampString = toIsoTimestamp(),
-  ): DomainResult<BudgetState> {
+  ): DomainResult<LedgerData> {
     const trimmedName = dto.name.trim();
     if (!trimmedName) {
       return fail('Ingresa un nombre para tu meta.');
@@ -223,8 +227,8 @@ export const GoalService = {
       savedNativeInput = MoneyService.quantize(parsedSaved);
     }
 
-    const goalCurrency = dto.currency ?? state.displayCurrency;
-    const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+    const goalCurrency = dto.currency ?? defaultCurrency;
+    const rate = MoneyService.parseDecimal(globalExchangeRate);
     const cappedSavedNative = Decimal.min(savedNativeInput, targetNative);
 
     const targetNio = MoneyService.toBaseNio(targetNative, goalCurrency, rate);
@@ -246,28 +250,26 @@ export const GoalService = {
       monthlyNio,
       savedNio,
       contributions: [],
-      originalCurrency: goalCurrency,
-      originalTarget: formatOriginDecimal(targetNative),
-      ...(monthlyNative.greaterThan(0) ? { originalMonthly: formatOriginDecimal(monthlyNative) } : {}),
-      recordedExchangeRate: state.exchangeRateNioPerUsd,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
 
     return ok({
-      ...state,
-      goals: [...state.goals, newGoal],
+      ...ledger,
+      goals: [...ledger.goals, newGoal],
       updatedAt: nowIso,
     });
   },
 
   updateGoalMonthly(
-    state: BudgetState,
+    ledger: LedgerData,
     id: string,
     monthlyDisplay: string,
+    displayCurrency: CurrencyCode = CurrencyCode.NIO,
+    globalExchangeRate: string = DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
     nowIso: IsoTimestampString = toIsoTimestamp(),
-  ): DomainResult<BudgetState> {
-    const existing = state.goals.find((g) => g.id === id);
+  ): DomainResult<LedgerData> {
+    const existing = ledger.goals.find((g) => g.id === id);
     if (!existing) {
       return fail('No se encontró la meta seleccionada.');
     }
@@ -277,23 +279,20 @@ export const GoalService = {
       return fail('La cuota mensual debe ser un número mayor o igual a cero.');
     }
 
-    const rate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+    const rate = MoneyService.parseDecimal(globalExchangeRate);
     const monthlyNative = MoneyService.quantize(
-      convertBetweenCurrencies(parsed, state.displayCurrency, existing.currency, rate),
+      convertBetweenCurrencies(parsed, displayCurrency, existing.currency, rate),
     );
     const monthlyNio = MoneyService.toBaseNio(monthlyNative, existing.currency, rate);
 
     return ok({
-      ...state,
-      goals: state.goals.map((goal) =>
+      ...ledger,
+      goals: ledger.goals.map((goal) =>
         goal.id === id
           ? {
               ...goal,
               monthlyNative: MoneyService.toNativeDecimalString(monthlyNative),
               monthlyNio,
-              ...(monthlyNative.greaterThan(0)
-                ? { originalMonthly: formatOriginDecimal(monthlyNative) }
-                : {}),
               updatedAt: nowIso,
             }
           : goal,
@@ -303,12 +302,13 @@ export const GoalService = {
   },
 
   previewContribution(
-    state: BudgetState,
+    ledger: LedgerData,
     goalId: string,
     accountId: string | undefined,
     amountDisplay: string,
+    globalExchangeRate: string = DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
   ): DomainResult<GoalContributionPreview> {
-    const targetGoal = state.goals.find((g) => g.id === goalId);
+    const targetGoal = ledger.goals.find((g) => g.id === goalId);
     if (!targetGoal) {
       return fail('No se encontró la meta seleccionada.');
     }
@@ -327,12 +327,12 @@ export const GoalService = {
       return fail('Ingresa un monto mayor que cero para abonar.');
     }
 
-    const accRes = AccountService.resolveActiveAccount(state, accountId);
+    const accRes = AccountService.resolveActiveAccount(ledger, accountId);
     if (!accRes.ok) {
       return accRes;
     }
     const account = accRes.value;
-    const effectiveRateStr = AccountService.getEffectiveRateString(account, state);
+    const effectiveRateStr = AccountService.getEffectiveRateString(account, globalExchangeRate);
     const effectiveRate = MoneyService.parseDecimal(effectiveRateStr);
 
     const requestedGoalNative = MoneyService.quantize(
@@ -359,7 +359,7 @@ export const GoalService = {
       return fail('Ingresa un monto mayor que cero para abonar.');
     }
 
-    const availableNative = MoneyService.quantize(AccountService.getAccountBalanceNative(state, account.id) ?? ZERO);
+    const availableNative = MoneyService.quantize(AccountService.getAccountBalanceNative(ledger, account.id) ?? ZERO);
     const hasSufficientFunds = !deductedNative.greaterThan(availableNative);
 
     const nextSavedNative = Decimal.min(totals.targetNative, totals.savedNative.plus(addedGoalNative));
@@ -389,11 +389,18 @@ export const GoalService = {
   },
 
   addContributionToGoal(
-    state: BudgetState,
+    ledger: LedgerData,
     dto: AddGoalContributionDto,
+    globalExchangeRate: string = DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
     nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<AddContributionResult> {
-    const previewRes = this.previewContribution(state, dto.goalId, dto.accountId, dto.amountDisplay);
+    const previewRes = this.previewContribution(
+      ledger,
+      dto.goalId,
+      dto.accountId,
+      dto.amountDisplay,
+      globalExchangeRate,
+    );
     if (!previewRes.ok) {
       return previewRes;
     }
@@ -416,19 +423,16 @@ export const GoalService = {
       goalAmountNative: MoneyService.toNativeDecimalString(preview.addedGoalNative),
       amountNio: preview.addedNio,
       ...(trimmedNote ? { note: trimmedNote } : {}),
-      originalCurrency: preview.account.currency,
-      originalAmount: formatOriginDecimal(preview.deductedNative),
-      recordedExchangeRate: preview.effectiveRateStr,
       createdAt: occurredAt,
     };
 
-    const globalRate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+    const globalRate = MoneyService.parseDecimal(globalExchangeRate);
     const nextSavedNio = MoneyService.toBaseNio(preview.nextSavedNative, preview.goal.currency, globalRate);
     const nextStatus = preview.completed ? GoalStatus.COMPLETED : GoalStatus.ACTIVE;
 
-    const nextState: BudgetState = {
-      ...state,
-      goals: state.goals.map((g) =>
+    const nextLedger: LedgerData = {
+      ...ledger,
+      goals: ledger.goals.map((g) =>
         g.id === dto.goalId
           ? {
               ...g,
@@ -443,7 +447,7 @@ export const GoalService = {
     };
 
     return ok({
-      state: nextState,
+      ledger: nextLedger,
       contributionId,
       goalId: preview.goal.id,
       goalName: preview.goal.name,
@@ -457,12 +461,13 @@ export const GoalService = {
   },
 
   removeContributionFromGoal(
-    state: BudgetState,
+    ledger: LedgerData,
     goalId: string,
     contributionId: string,
+    globalExchangeRate: string = DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
     nowIso: IsoTimestampString = toIsoTimestamp(),
-  ): DomainResult<BudgetState> {
-    const goal = state.goals.find((g) => g.id === goalId);
+  ): DomainResult<LedgerData> {
+    const goal = ledger.goals.find((g) => g.id === goalId);
     if (!goal) {
       return fail('No se encontró la meta seleccionada.');
     }
@@ -477,7 +482,7 @@ export const GoalService = {
       contributions: remainingContributions,
     };
     const nextTotals = this.getGoalNativeTotals(candidateGoal);
-    const globalRate = MoneyService.parseDecimal(state.exchangeRateNioPerUsd);
+    const globalRate = MoneyService.parseDecimal(globalExchangeRate);
     const nextStatus =
       goal.status === GoalStatus.ARCHIVED
         ? GoalStatus.ARCHIVED
@@ -493,18 +498,18 @@ export const GoalService = {
     };
 
     return ok({
-      ...state,
-      goals: state.goals.map((g) => (g.id === goalId ? updatedGoal : g)),
+      ...ledger,
+      goals: ledger.goals.map((g) => (g.id === goalId ? updatedGoal : g)),
       updatedAt: nowIso,
     });
   },
 
   archiveOrDeleteGoal(
-    state: BudgetState,
+    ledger: LedgerData,
     id: string,
     nowIso: IsoTimestampString = toIsoTimestamp(),
   ): DomainResult<ArchiveOrDeleteGoalResult> {
-    const target = state.goals.find((g) => g.id === id);
+    const target = ledger.goals.find((g) => g.id === id);
     if (!target) {
       return fail('No se encontró la meta seleccionada.');
     }
@@ -512,9 +517,9 @@ export const GoalService = {
     // Goals without contributions have zero ledger impact -> safe to delete permanently
     if (target.contributions.length === 0) {
       return ok({
-        state: {
-          ...state,
-          goals: state.goals.filter((g) => g.id !== id),
+        ledger: {
+          ...ledger,
+          goals: ledger.goals.filter((g) => g.id !== id),
           updatedAt: nowIso,
         },
         deleted: true,
@@ -525,9 +530,9 @@ export const GoalService = {
     // Goals with contributions MUST be archived by default to prevent phantom account refunds
     // and preserve historical analytics.
     return ok({
-      state: {
-        ...state,
-        goals: state.goals.map((g) =>
+      ledger: {
+        ...ledger,
+        goals: ledger.goals.map((g) =>
           g.id === id ? { ...g, status: GoalStatus.ARCHIVED, updatedAt: nowIso } : g,
         ),
         updatedAt: nowIso,
@@ -538,11 +543,11 @@ export const GoalService = {
   },
 
   unarchiveGoal(
-    state: BudgetState,
+    ledger: LedgerData,
     id: string,
     nowIso: IsoTimestampString = toIsoTimestamp(),
-  ): DomainResult<BudgetState> {
-    const target = state.goals.find((g) => g.id === id);
+  ): DomainResult<LedgerData> {
+    const target = ledger.goals.find((g) => g.id === id);
     if (!target) {
       return fail('No se encontró la meta seleccionada.');
     }
@@ -550,8 +555,8 @@ export const GoalService = {
     const nextStatus = totals.completed ? GoalStatus.COMPLETED : GoalStatus.ACTIVE;
 
     return ok({
-      ...state,
-      goals: state.goals.map((g) =>
+      ...ledger,
+      goals: ledger.goals.map((g) =>
         g.id === id ? { ...g, status: nextStatus, updatedAt: nowIso } : g,
       ),
       updatedAt: nowIso,
@@ -559,11 +564,11 @@ export const GoalService = {
   },
 
   refundAndDeleteGoal(
-    state: BudgetState,
+    ledger: LedgerData,
     id: string,
     nowIso: IsoTimestampString = toIsoTimestamp(),
-  ): DomainResult<BudgetState> {
-    const target = state.goals.find((g) => g.id === id);
+  ): DomainResult<LedgerData> {
+    const target = ledger.goals.find((g) => g.id === id);
     if (!target) {
       return fail('No se encontró la meta seleccionada.');
     }
@@ -574,7 +579,7 @@ export const GoalService = {
     }
 
     for (const contrib of target.contributions) {
-      const account = AccountService.getAccountById(state, contrib.accountId);
+      const account = AccountService.getAccountById(ledger, contrib.accountId);
       if (!account) {
         return fail('No se encontró la cuenta origen de uno de los abonos.');
       }
@@ -586,18 +591,18 @@ export const GoalService = {
     }
 
     return ok({
-      ...state,
-      goals: state.goals.filter((g) => g.id !== id),
+      ...ledger,
+      goals: ledger.goals.filter((g) => g.id !== id),
       updatedAt: nowIso,
     });
   },
 
   restoreGoal(
-    state: BudgetState,
+    ledger: LedgerData,
     goal: GoalItem,
     nowIso: IsoTimestampString = toIsoTimestamp(),
-  ): DomainResult<BudgetState> {
-    if (state.goals.some((g) => g.id === goal.id)) {
+  ): DomainResult<LedgerData> {
+    if (ledger.goals.some((g) => g.id === goal.id)) {
       return fail('Esta meta ya existe.');
     }
 
@@ -605,7 +610,7 @@ export const GoalService = {
     if (goal.contributions.length > 0) {
       const totalsByAccount = new Map<string, Decimal>();
       for (const contrib of goal.contributions) {
-        const acc = AccountService.getAccountById(state, contrib.accountId);
+        const acc = AccountService.getAccountById(ledger, contrib.accountId);
         if (!acc || acc.isArchived) {
           return fail('No se puede restaurar la meta porque una cuenta origen ya no está activa.');
         }
@@ -617,9 +622,9 @@ export const GoalService = {
       }
 
       for (const [accountId, required] of totalsByAccount.entries()) {
-        const available = MoneyService.quantize(AccountService.getAccountBalanceNative(state, accountId) ?? ZERO);
+        const available = MoneyService.quantize(AccountService.getAccountBalanceNative(ledger, accountId) ?? ZERO);
         if (required.greaterThan(available)) {
-          const acc = AccountService.getAccountById(state, accountId);
+          const acc = AccountService.getAccountById(ledger, accountId);
           return fail(
             `No se puede restaurar la meta: fondos insuficientes en "${acc?.name ?? 'cuenta'}".`,
           );
@@ -628,8 +633,8 @@ export const GoalService = {
     }
 
     return ok({
-      ...state,
-      goals: [...state.goals, { ...goal, updatedAt: nowIso }],
+      ...ledger,
+      goals: [...ledger.goals, { ...goal, updatedAt: nowIso }],
       updatedAt: nowIso,
     });
   },

@@ -1,40 +1,107 @@
 import { formatMonthLabel, toLocalMonthKey } from '../domain/dateUtils';
 import { TabId } from '../domain/enums';
 import { byId, setActiveAttr } from './dom';
+import type { AppIconName } from './icons';
 
-export const TAB_ORDER: readonly TabId[] = [
-  TabId.RESUMEN,
-  TabId.INGRESOS,
-  TabId.GASTOS,
-  TabId.ANALISIS,
-  TabId.METAS,
-  TabId.CUENTAS,
-  TabId.CONFIGURACION,
-];
-
-function isSecondaryTab(tab: TabId): boolean {
-  return tab === TabId.CONFIGURACION || tab === TabId.CUENTAS;
+export interface TabBadgeSpec {
+  readonly key: string;
+  readonly cls: string;
 }
 
-const TAB_TITLES: Record<TabId, string> = {
-  [TabId.RESUMEN]: 'FinanzaMeta',
-  [TabId.INGRESOS]: 'Ingresos',
-  [TabId.GASTOS]: 'Gastos',
-  [TabId.ANALISIS]: 'Análisis',
-  [TabId.METAS]: 'Metas',
-  [TabId.CUENTAS]: 'Cuentas',
-  [TabId.CONFIGURACION]: 'Configuración',
-};
+export interface TabSpec {
+  readonly id: TabId;
+  readonly navLabel: string;
+  readonly headerTitle: string;
+  readonly desktopHeaderTitle?: string;
+  readonly subtitle: (currentMonthLabel: string) => string;
+  readonly icon: AppIconName;
+  readonly isSecondary: boolean;
+  readonly badge?: TabBadgeSpec;
+}
 
-const TAB_SUBTITLES: Record<TabId, (currentMonthLabel: string) => string> = {
-  [TabId.RESUMEN]: (month) => `Disponible total · ${month}`,
-  [TabId.INGRESOS]: () => 'Entradas registradas por mes',
-  [TabId.GASTOS]: () => 'Gastos registrados por mes',
-  [TabId.ANALISIS]: () => 'Evolución y distribución mensual',
-  [TabId.METAS]: () => 'Planes de ahorro y abonos',
-  [TabId.CUENTAS]: () => 'Saldos por moneda, tasas y traslados',
-  [TabId.CONFIGURACION]: () => 'Preferencias y respaldos locales',
-};
+/**
+ * Single declarative source of truth for all application tabs/routes (OCP).
+ */
+export const TAB_REGISTRY: readonly TabSpec[] = [
+  {
+    id: TabId.RESUMEN,
+    navLabel: 'Inicio',
+    headerTitle: 'FinanzaMeta',
+    desktopHeaderTitle: 'Panel Principal',
+    subtitle: (month) => `Disponible total · ${month}`,
+    icon: 'layout-dashboard',
+    isSecondary: false,
+  },
+  {
+    id: TabId.INGRESOS,
+    navLabel: 'Ingresos',
+    headerTitle: 'Ingresos',
+    subtitle: () => 'Entradas registradas por mes',
+    icon: 'banknote',
+    isSecondary: false,
+    badge: {
+      key: 'incomes',
+      cls: 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300',
+    },
+  },
+  {
+    id: TabId.GASTOS,
+    navLabel: 'Gastos',
+    headerTitle: 'Gastos',
+    subtitle: () => 'Gastos registrados por mes',
+    icon: 'receipt',
+    isSecondary: false,
+    badge: {
+      key: 'expenses',
+      cls: 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300',
+    },
+  },
+  {
+    id: TabId.ANALISIS,
+    navLabel: 'Análisis',
+    headerTitle: 'Análisis',
+    subtitle: () => 'Evolución y distribución mensual',
+    icon: 'bar-chart-3',
+    isSecondary: false,
+  },
+  {
+    id: TabId.METAS,
+    navLabel: 'Metas',
+    headerTitle: 'Metas',
+    subtitle: () => 'Planes de ahorro y abonos',
+    icon: 'target',
+    isSecondary: false,
+    badge: {
+      key: 'goals',
+      cls: 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300',
+    },
+  },
+  {
+    id: TabId.CUENTAS,
+    navLabel: 'Cuentas',
+    headerTitle: 'Cuentas',
+    subtitle: () => 'Saldos por moneda, tasas y traslados',
+    icon: 'wallet',
+    isSecondary: true,
+  },
+  {
+    id: TabId.CONFIGURACION,
+    navLabel: 'Configuración',
+    headerTitle: 'Configuración',
+    subtitle: () => 'Preferencias y respaldos locales',
+    icon: 'settings',
+    isSecondary: true,
+  },
+] as const;
+
+export const TAB_ORDER: readonly TabId[] = TAB_REGISTRY.map((spec) => spec.id);
+export const PRIMARY_TABS: readonly TabSpec[] = TAB_REGISTRY.filter((spec) => !spec.isSecondary);
+export const SECONDARY_TABS: readonly TabSpec[] = TAB_REGISTRY.filter((spec) => spec.isSecondary);
+export const TAB_SPEC_MAP = Object.fromEntries(
+  TAB_REGISTRY.map((spec) => [spec.id, spec]),
+) as Readonly<Record<TabId, TabSpec>>;
+
+const TAB_ID_SET = new Set<string>(TAB_ORDER);
 
 export class NavigationManager {
   private activeTab: TabId = TabId.RESUMEN;
@@ -47,19 +114,20 @@ export class NavigationManager {
   }
 
   isTabId(val: string | undefined): val is TabId {
-    return val !== undefined && (TAB_ORDER as readonly string[]).includes(val);
+    return val !== undefined && TAB_ID_SET.has(val);
   }
 
   updateHeaderTitle(tabName: TabId = this.activeTab): void {
+    const spec = TAB_SPEC_MAP[tabName];
     const title = byId('header-title');
     const subtitle = document.getElementById('header-subtitle');
     const isDesktop = window.innerWidth >= 1024;
     const currentMonthLabel = formatMonthLabel(toLocalMonthKey(new Date()), false);
 
-    title.textContent = tabName === TabId.RESUMEN && isDesktop ? 'Panel Principal' : TAB_TITLES[tabName];
+    title.textContent = isDesktop && spec.desktopHeaderTitle ? spec.desktopHeaderTitle : spec.headerTitle;
 
     if (subtitle) {
-      subtitle.textContent = TAB_SUBTITLES[tabName](currentMonthLabel);
+      subtitle.textContent = spec.subtitle(currentMonthLabel);
     }
 
     document.querySelectorAll<HTMLElement>('[data-current-month-label]').forEach((el) => {
@@ -70,11 +138,9 @@ export class NavigationManager {
   syncNavigationUI(tabName: TabId = this.activeTab, animate = false): void {
     const backBtn = byId('btn-back');
     const logo = byId('app-logo');
-    const isSecondaryView = isSecondaryTab(tabName);
+    const isSecondaryView = TAB_SPEC_MAP[tabName].isSecondary;
 
     this.updateHeaderTitle(tabName);
-    // Root tabs in the bottom bar are parallel destinations (no back arrow);
-    // only secondary sub-screens (Cuentas, Configuración) display the back arrow.
     backBtn.classList.toggle('hidden', !isSecondaryView);
     backBtn.classList.toggle('flex', isSecondaryView);
     logo.classList.toggle('hidden', isSecondaryView);
@@ -107,9 +173,12 @@ export class NavigationManager {
       return false;
     }
 
-    if (isSecondaryTab(tabName) && !isSecondaryTab(this.activeTab)) {
+    const nextIsSecondary = TAB_SPEC_MAP[tabName].isSecondary;
+    const currentIsSecondary = TAB_SPEC_MAP[this.activeTab].isSecondary;
+
+    if (nextIsSecondary && !currentIsSecondary) {
       this.previousRootTab = this.activeTab;
-    } else if (!isSecondaryTab(tabName)) {
+    } else if (!nextIsSecondary) {
       this.previousRootTab = tabName;
     }
 
@@ -123,7 +192,7 @@ export class NavigationManager {
   }
 
   goBack(): void {
-    if (isSecondaryTab(this.activeTab)) {
+    if (TAB_SPEC_MAP[this.activeTab].isSecondary) {
       this.switchTab(this.previousRootTab);
     } else if (this.activeTab !== TabId.RESUMEN) {
       this.switchTab(TabId.RESUMEN);
@@ -131,7 +200,7 @@ export class NavigationManager {
   }
 
   handleHardwareBack(): boolean {
-    if (isSecondaryTab(this.activeTab)) {
+    if (TAB_SPEC_MAP[this.activeTab].isSecondary) {
       this.goBack();
       return true;
     }

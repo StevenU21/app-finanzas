@@ -1,14 +1,15 @@
 import { migrateV2OrV3ToV4 } from '../storage/legacyMigrations';
-import { sanitizeV4State } from '../storage/stateSanitizer';
+import { sanitizeV4Backup } from '../storage/stateSanitizer';
 import { pad2, toIsoTimestamp, tryParseIsoTimestamp } from './dateUtils';
-import type { BudgetState, IsoTimestampString } from './dtos';
-import { CurrencyCode, type ThemeMode } from './enums';
+import type { BackupBundle, BackupSettings, IsoTimestampString, LedgerData } from './dtos';
+import type { CurrencyCode } from './enums';
 
 export interface FinanzaMetaBackupEnvelope {
   readonly app: 'FinanzaMeta';
-  readonly backupVersion: 1;
+  readonly backupVersion: 2;
   readonly exportedAt: IsoTimestampString;
-  readonly data: BudgetState;
+  readonly ledger: LedgerData;
+  readonly settings: BackupSettings;
 }
 
 export interface StateSummaryCounts {
@@ -30,7 +31,7 @@ export interface BackupPreview {
 export type BackupParseResult =
   | {
       readonly ok: true;
-      readonly state: BudgetState;
+      readonly bundle: BackupBundle;
       readonly preview: BackupPreview;
     }
   | {
@@ -40,19 +41,28 @@ export type BackupParseResult =
 
 export const BackupService = {
   createBackupEnvelope(
-    state: BudgetState,
+    ledger: LedgerData,
+    settings: BackupSettings,
     nowIso: IsoTimestampString = toIsoTimestamp(),
   ): FinanzaMetaBackupEnvelope {
     return {
       app: 'FinanzaMeta',
-      backupVersion: 1,
+      backupVersion: 2,
       exportedAt: nowIso,
-      data: state,
+      ledger,
+      settings: {
+        displayCurrency: settings.displayCurrency,
+        exchangeRateNioPerUsd: settings.exchangeRateNioPerUsd,
+      },
     };
   },
 
-  serializeBackup(state: BudgetState, nowIso: IsoTimestampString = toIsoTimestamp()): string {
-    return JSON.stringify(this.createBackupEnvelope(state, nowIso), null, 2);
+  serializeBackup(
+    ledger: LedgerData,
+    settings: BackupSettings,
+    nowIso: IsoTimestampString = toIsoTimestamp(),
+  ): string {
+    return JSON.stringify(this.createBackupEnvelope(ledger, settings, nowIso), null, 2);
   },
 
   buildBackupFilename(now: Date = new Date()): string {
@@ -62,22 +72,15 @@ export const BackupService = {
     return `finanzameta-respaldo-${yyyy}-${mm}-${dd}.json`;
   },
 
-  buildStateSummaryCounts(state: BudgetState): StateSummaryCounts {
-    const totalContributions = state.goals.reduce((sum, goal) => sum + goal.contributions.length, 0);
+  buildStateSummaryCounts(ledger: LedgerData): StateSummaryCounts {
+    const totalContributions = ledger.goals.reduce((sum, goal) => sum + goal.contributions.length, 0);
     return {
-      accounts: state.accounts.length,
-      transfers: state.transfers.length,
-      incomes: state.variableIncomes.length,
-      expenses: state.dailyExpenses.length,
-      goals: state.goals.length,
+      accounts: ledger.accounts.length,
+      transfers: ledger.transfers.length,
+      incomes: ledger.variableIncomes.length,
+      expenses: ledger.dailyExpenses.length,
+      goals: ledger.goals.length,
       totalContributions,
-    };
-  },
-
-  applyLocalDeviceTheme(imported: BudgetState, localTheme: ThemeMode): BudgetState {
-    return {
-      ...imported,
-      theme: localTheme,
     };
   },
 
@@ -100,17 +103,20 @@ export const BackupService = {
 
     const record = parsed as Record<string, unknown>;
     let exportedAt: string | null = null;
-    let candidateState: unknown = null;
+    let candidate: unknown = null;
 
-    if (record.app === 'FinanzaMeta' && 'data' in record) {
+    if (record.app === 'FinanzaMeta' && 'ledger' in record) {
       exportedAt = tryParseIsoTimestamp(record.exportedAt);
-      candidateState = record.data;
+      candidate = { ledger: record.ledger, settings: record.settings };
+    } else if (record.app === 'FinanzaMeta' && 'data' in record) {
+      exportedAt = tryParseIsoTimestamp(record.exportedAt);
+      candidate = record.data;
     } else if (
       record.schemaVersion === 4 ||
       record.schemaVersion === 3 ||
       record.schemaVersion === 2
     ) {
-      candidateState = record;
+      candidate = record;
     } else {
       return {
         ok: false,
@@ -118,8 +124,8 @@ export const BackupService = {
       };
     }
 
-    const sanitized = sanitizeV4State(candidateState) ?? migrateV2OrV3ToV4(candidateState);
-    if (!sanitized) {
+    const bundle = sanitizeV4Backup(candidate) ?? migrateV2OrV3ToV4(candidate);
+    if (!bundle) {
       return {
         ok: false,
         error: 'Los datos del respaldo están dañados o son incompatibles.',
@@ -128,12 +134,12 @@ export const BackupService = {
 
     return {
       ok: true,
-      state: sanitized,
+      bundle,
       preview: {
         exportedAt,
-        displayCurrency: sanitized.displayCurrency,
-        exchangeRateNioPerUsd: sanitized.exchangeRateNioPerUsd,
-        counts: this.buildStateSummaryCounts(sanitized),
+        displayCurrency: bundle.settings.displayCurrency,
+        exchangeRateNioPerUsd: bundle.settings.exchangeRateNioPerUsd,
+        counts: this.buildStateSummaryCounts(bundle.ledger),
       },
     };
   },

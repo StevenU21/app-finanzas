@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { AccountService } from './accountService';
 import { BackupService } from './backupService';
 import { tryParseIsoTimestamp } from './dateUtils';
-import { createDefaultBudgetState, DEFAULT_ACCOUNT_ID, type IsoTimestampString } from './dtos';
-import { AccountType, CurrencyCode, ExpenseCategory, IncomeCategory, ThemeMode } from './enums';
+import {
+  createDefaultLedgerData,
+  DEFAULT_ACCOUNT_ID,
+  DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
+  type IsoTimestampString,
+} from './dtos';
+import { AccountType, CurrencyCode, ExpenseCategory, IncomeCategory } from './enums';
 import { ExpenseService } from './expenseService';
 import { GoalService } from './goalService';
 import { IncomeService } from './incomeService';
-import { PreferencesService } from './preferencesService';
 
 function iso(raw: string): IsoTimestampString {
   const parsed = tryParseIsoTimestamp(raw);
@@ -24,12 +28,13 @@ function unwrap<T>(result: { readonly ok: true; readonly value: T } | { readonly
 }
 
 describe('BackupService', () => {
-  it('round-trips a full v4 backup preserving accounts, transfers, amounts, currency, and contributions', () => {
+  it('round-trips a v2 structured backup without exporting device theme or dead original* metadata', () => {
     const nowIso = iso('2026-12-27T18:00:00.000Z');
-    let state = createDefaultBudgetState(nowIso);
-    state = unwrap(
+    const rate = DEFAULT_EXCHANGE_RATE_NIO_PER_USD;
+    let ledger = createDefaultLedgerData(nowIso);
+    ledger = unwrap(
       AccountService.addAccount(
-        state,
+        ledger,
         {
           name: 'Lafise $',
           type: AccountType.BANK,
@@ -40,78 +45,91 @@ describe('BackupService', () => {
         nowIso,
       ),
     );
-    const lafise = state.accounts.find((a) => a.name === 'Lafise $')!;
+    const lafise = ledger.accounts.find((a) => a.name === 'Lafise $')!;
 
-    state = unwrap(
+    ledger = unwrap(
       IncomeService.addVariableIncome(
-        state,
+        ledger,
         { detail: 'Salario', amountDisplay: '25000', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
+        rate,
         nowIso,
       ),
     );
-    state = unwrap(
+    ledger = unwrap(
       IncomeService.addVariableIncome(
-        state,
+        ledger,
         { detail: 'Bono', amountDisplay: '1500.5', category: IncomeCategory.FREELANCE, occurredAtIso: nowIso },
+        rate,
         nowIso,
       ),
     );
-    state = unwrap(
+    ledger = unwrap(
       AccountService.addTransfer(
-        state,
+        ledger,
         { fromAccountId: DEFAULT_ACCOUNT_ID, toAccountId: lafise.id, amountDisplay: '3710', occurredAtIso: nowIso },
+        rate,
         nowIso,
       ),
-    ).state;
-    state = unwrap(
+    ).ledger;
+    ledger = unwrap(
       ExpenseService.addDailyExpense(
-        state,
+        ledger,
         {
           detail: 'Supermercado',
           amountDisplay: '1234.56',
           category: ExpenseCategory.ALIMENTACION,
           occurredAtIso: nowIso,
         },
+        rate,
         nowIso,
       ),
     );
-    state = unwrap(
+    ledger = unwrap(
       GoalService.addGoal(
-        state,
+        ledger,
         { name: 'Laptop', targetDisplay: '30000', monthlyDisplay: '3000', savedDisplay: '0' },
+        rate,
+        CurrencyCode.NIO,
         nowIso,
       ),
     );
-    const goalId = state.goals[0]?.id ?? '';
-    state = unwrap(
+    const goalId = ledger.goals[0]?.id ?? '';
+    ledger = unwrap(
       GoalService.addContributionToGoal(
-        state,
+        ledger,
         { goalId, amountDisplay: '3000', note: 'Bono quincenal', occurredAtIso: nowIso },
+        rate,
         nowIso,
       ),
-    ).state;
-    state = PreferencesService.setCurrency(state, CurrencyCode.USD);
-    state = PreferencesService.setTheme(state, ThemeMode.DARK);
+    ).ledger;
 
-    const json = BackupService.serializeBackup(state, nowIso);
+    const json = BackupService.serializeBackup(
+      ledger,
+      { displayCurrency: CurrencyCode.USD, exchangeRateNioPerUsd: rate },
+      nowIso,
+    );
+
+    // Local device theme and dead original* metadata must never leak into exported backups
+    expect(json).not.toContain('"theme"');
+    expect(json).not.toContain('"originalAmount"');
+    expect(json).not.toContain('"recordedExchangeRate"');
+
     const parsed = BackupService.parseAndValidateBackup(json);
-
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
 
-    expect(parsed.state.schemaVersion).toBe(4);
-    expect(parsed.state.accounts).toHaveLength(2);
-    expect(parsed.state.transfers).toHaveLength(1);
-    expect(parsed.state.accounts.find((a) => a.name === 'Lafise $')?.exchangeRateNioPerUsd).toBe('37.1');
-    expect(parsed.state.displayCurrency).toBe(CurrencyCode.USD);
-    expect(parsed.state.exchangeRateNioPerUsd).toBe('36.6243');
-    expect(parsed.state.theme).toBe(ThemeMode.DARK);
-    expect(parsed.state.variableIncomes[0]?.amountNio).toBe('25000.0000');
-    expect(parsed.state.variableIncomes[1]?.amountNio).toBe('1500.5000');
-    expect(parsed.state.dailyExpenses[0]?.amountNio).toBe('1234.5600');
-    expect(parsed.state.goals[0]?.contributions).toHaveLength(1);
-    expect(parsed.state.goals[0]?.contributions[0]?.note).toBe('Bono quincenal');
-    expect(parsed.state.goals[0]?.contributions[0]?.originalAmount).toBe('3000');
+    expect(parsed.bundle.ledger.schemaVersion).toBe(4);
+    expect(parsed.bundle.ledger.accounts).toHaveLength(2);
+    expect(parsed.bundle.ledger.transfers).toHaveLength(1);
+    expect(parsed.bundle.ledger.accounts.find((a) => a.name === 'Lafise $')?.exchangeRateNioPerUsd).toBe('37.1');
+    expect(parsed.bundle.settings.displayCurrency).toBe(CurrencyCode.USD);
+    expect(parsed.bundle.settings.exchangeRateNioPerUsd).toBe('36.6243');
+    expect(parsed.bundle.ledger.variableIncomes[0]?.amountNio).toBe('25000.0000');
+    expect(parsed.bundle.ledger.variableIncomes[1]?.amountNio).toBe('1500.5000');
+    expect(parsed.bundle.ledger.dailyExpenses[0]?.amountNio).toBe('1234.5600');
+    expect(parsed.bundle.ledger.goals[0]?.contributions).toHaveLength(1);
+    expect(parsed.bundle.ledger.goals[0]?.contributions[0]?.note).toBe('Bono quincenal');
+    expect(parsed.bundle.ledger.goals[0]?.contributions[0]?.accountAmount).toBe('3000.0000');
     expect(parsed.preview.exportedAt).toBe(nowIso);
     expect(parsed.preview.counts).toEqual({
       accounts: 2,
@@ -121,6 +139,32 @@ describe('BackupService', () => {
       goals: 1,
       totalContributions: 1,
     });
+  });
+
+  it('imports legacy v1 backup envelopes and ignores their embedded theme field', () => {
+    const legacyV1Envelope = JSON.stringify({
+      app: 'FinanzaMeta',
+      backupVersion: 1,
+      exportedAt: '2026-10-01T10:00:00.000Z',
+      data: {
+        schemaVersion: 4,
+        theme: 'dark',
+        displayCurrency: 'USD',
+        exchangeRateNioPerUsd: '37.2',
+        variableIncomes: [],
+        dailyExpenses: [],
+        goals: [],
+        updatedAt: '2026-10-01T10:00:00.000Z',
+      },
+    });
+    const parsed = BackupService.parseAndValidateBackup(legacyV1Envelope);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.bundle.settings.displayCurrency).toBe(CurrencyCode.USD);
+    expect(parsed.bundle.settings.exchangeRateNioPerUsd).toBe('37.2');
+    expect('theme' in parsed.bundle.settings).toBe(false);
+    expect('theme' in parsed.bundle.ledger).toBe(false);
   });
 
   it('migrates legacy schemaVersion 3 backup cleanly to unified accounts, incomes, and expenses', () => {
@@ -147,16 +191,15 @@ describe('BackupService', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    expect(result.state.schemaVersion).toBe(4);
-    expect(result.state.theme).toBe(ThemeMode.LIGHT);
-    expect(result.state.accounts).toHaveLength(1);
-    expect(result.state.variableIncomes[0]?.accountId).toBe(DEFAULT_ACCOUNT_ID);
-    expect(result.state.dailyExpenses[0]?.accountId).toBe(DEFAULT_ACCOUNT_ID);
-    expect(result.state.dailyExpenses[0]?.detail).toBe('Internet');
-    expect(result.state.dailyExpenses[0]?.category).toBe(ExpenseCategory.SERVICIOS);
+    expect(result.bundle.ledger.schemaVersion).toBe(4);
+    expect(result.bundle.ledger.accounts).toHaveLength(1);
+    expect(result.bundle.ledger.variableIncomes[0]?.accountId).toBe(DEFAULT_ACCOUNT_ID);
+    expect(result.bundle.ledger.dailyExpenses[0]?.accountId).toBe(DEFAULT_ACCOUNT_ID);
+    expect(result.bundle.ledger.dailyExpenses[0]?.detail).toBe('Internet');
+    expect(result.bundle.ledger.dailyExpenses[0]?.category).toBe(ExpenseCategory.SERVICIOS);
   });
 
-  it('falls back to light theme and default Efectivo account when a v4 backup lacks them', () => {
+  it('falls back to default Efectivo account when a raw v4 backup lacks accounts', () => {
     const missingFieldsV4 = JSON.stringify({
       schemaVersion: 4,
       displayCurrency: 'NIO',
@@ -169,10 +212,9 @@ describe('BackupService', () => {
     const missingResult = BackupService.parseAndValidateBackup(missingFieldsV4);
     expect(missingResult.ok).toBe(true);
     if (missingResult.ok) {
-      expect(missingResult.state.theme).toBe(ThemeMode.LIGHT);
-      expect(missingResult.state.accounts).toHaveLength(1);
-      expect(missingResult.state.accounts[0]?.id).toBe(DEFAULT_ACCOUNT_ID);
-      expect(missingResult.state.transfers).toEqual([]);
+      expect(missingResult.bundle.ledger.accounts).toHaveLength(1);
+      expect(missingResult.bundle.ledger.accounts[0]?.id).toBe(DEFAULT_ACCOUNT_ID);
+      expect(missingResult.bundle.ledger.transfers).toEqual([]);
     }
   });
 
@@ -206,37 +248,10 @@ describe('BackupService', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    expect(result.state.schemaVersion).toBe(4);
-    expect(result.state.displayCurrency).toBe(CurrencyCode.USD);
-    expect(result.state.variableIncomes[0]?.amountNio).toBe('12000.0000');
-    expect(result.state.dailyExpenses[0]?.amountNio).toBe('950.5000');
-  });
-
-  it('preserves local device theme when importing a backup without altering accounting data', () => {
-    const nowIso = iso('2026-12-27T18:00:00.000Z');
-    let imported = createDefaultBudgetState(nowIso);
-    imported = unwrap(
-      IncomeService.addVariableIncome(
-        imported,
-        { detail: 'Ingreso', amountDisplay: '5000', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
-        nowIso,
-      ),
-    );
-    imported = PreferencesService.setCurrency(imported, CurrencyCode.USD);
-    imported = PreferencesService.setTheme(imported, ThemeMode.DARK);
-    imported = unwrap(
-      ExpenseService.addDailyExpense(
-        imported,
-        { detail: 'Renta', amountDisplay: '300', category: ExpenseCategory.VIVIENDA, occurredAtIso: nowIso },
-        nowIso,
-      ),
-    );
-
-    const merged = BackupService.applyLocalDeviceTheme(imported, ThemeMode.LIGHT);
-    expect(merged.theme).toBe(ThemeMode.LIGHT);
-    expect(merged.displayCurrency).toBe(CurrencyCode.USD);
-    expect(merged.exchangeRateNioPerUsd).toBe(imported.exchangeRateNioPerUsd);
-    expect(merged.dailyExpenses).toEqual(imported.dailyExpenses);
+    expect(result.bundle.ledger.schemaVersion).toBe(4);
+    expect(result.bundle.settings.displayCurrency).toBe(CurrencyCode.USD);
+    expect(result.bundle.ledger.variableIncomes[0]?.amountNio).toBe('12000.0000');
+    expect(result.bundle.ledger.dailyExpenses[0]?.amountNio).toBe('950.5000');
   });
 
   it('formats backup filenames with yyyy-mm-dd', () => {

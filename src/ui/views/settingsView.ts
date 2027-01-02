@@ -1,12 +1,11 @@
 import { BackupService, type BackupPreview, type StateSummaryCounts } from '../../domain/backupService';
-import { BudgetSummaryService } from '../../domain/budgetSummaryService';
-import { formatShortDateTime } from '../../domain/dateUtils';
-import type { BudgetState } from '../../domain/dtos';
+import { formatShortDateTime, toIsoTimestamp } from '../../domain/dateUtils';
+import type { BackupBundle } from '../../domain/dtos';
 import { ModalId, TabId } from '../../domain/enums';
 import { copyTextToClipboard, exportBackupFile } from '../../native/backupBridge';
 import { byId, escapeHtml } from '../dom';
 import { renderIcons } from '../icons';
-import type { AppView, AppViewContext } from '../types';
+import type { AppView, AppViewContext, ViewActionHandler } from '../types';
 
 export function renderBackupCurrentSummaryHtml(counts: StateSummaryCounts): string {
   const items = [
@@ -79,7 +78,194 @@ export function renderBackupImportPreviewHtml(preview: BackupPreview, sourceName
 
 export class SettingsView implements AppView {
   readonly tabId = TabId.CONFIGURACION;
-  private pendingImportState: BudgetState | null = null;
+  private pendingImportBundle: BackupBundle | null = null;
+
+  renderTemplate(): string {
+    return `
+      <section id="view-${TabId.CONFIGURACION}" class="hidden p-4 lg:p-8 space-y-5 lg:space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div class="lg:col-span-7 space-y-5">
+            <div class="flex items-center gap-2.5 px-0.5">
+              <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/70 flex items-center justify-center shrink-0">
+                <i data-lucide="hard-drive" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 class="text-sm font-extrabold text-slate-900 dark:text-slate-100">Respaldos</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Exporta o importa tus datos en formato <code class="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px]">.json</code> para moverlos entre dispositivos sin internet.</p>
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
+              <div class="space-y-1">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <i data-lucide="file-json" class="w-4 h-4 text-emerald-600 dark:text-emerald-400"></i>
+                  <span>Exportar Respaldo</span>
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Genera un archivo completo con tus ingresos, gastos, metas, abonos y configuración de moneda.
+                </p>
+              </div>
+              <div id="backup-current-summary" class="flex flex-wrap gap-1.5"></div>
+              <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+                <button type="button" data-action="export-backup"
+                  class="inline-flex items-center justify-center gap-2 h-11 px-5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer">
+                  <i data-lucide="download" class="w-4 h-4"></i>
+                  <span>Exportar respaldo (.json)</span>
+                </button>
+                <button type="button" data-action="copy-backup"
+                  class="inline-flex items-center justify-center gap-2 h-11 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer">
+                  <i data-lucide="copy" class="w-4 h-4"></i>
+                  <span>Copiar JSON</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
+              <div class="space-y-1">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <i data-lucide="upload" class="w-4 h-4 text-slate-700 dark:text-slate-300"></i>
+                  <span>Importar Respaldo</span>
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Selecciona un respaldo previo de FinanzaMeta. Podrás revisar el resumen antes de reemplazar tus datos actuales.
+                </p>
+              </div>
+
+              <label for="backup-file-input"
+                class="flex flex-col items-center justify-center gap-2 px-4 py-6 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-600 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/30 transition-colors cursor-pointer text-center">
+                <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center">
+                  <i data-lucide="upload" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <span class="block text-xs font-bold text-slate-800 dark:text-slate-100">Seleccionar archivo .json</span>
+                  <span class="block text-[11px] text-slate-400 mt-0.5">Se validará antes de aplicar cualquier cambio</span>
+                </div>
+                <input type="file" id="backup-file-input" accept=".json,application/json" class="hidden">
+              </label>
+
+              <details class="group rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/60 overflow-hidden">
+                <summary class="px-4 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer list-none flex items-center justify-between">
+                  <span>O pegar respaldo JSON manualmente</span>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 transition-transform group-open:rotate-90"></i>
+                </summary>
+                <div class="px-4 pb-4 pt-2 space-y-2.5 border-t border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900">
+                  <textarea id="backup-paste-input" rows="4" placeholder='{"app":"FinanzaMeta","backupVersion":1,...}'
+                    class="w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none resize-y"></textarea>
+                  <div class="flex justify-end">
+                    <button type="button" data-action="validate-pasted-backup"
+                      class="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                      <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                      <span>Validar JSON</span>
+                    </button>
+                  </div>
+                </div>
+              </details>
+
+              <div id="backup-import-error" class="hidden rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/60 px-4 py-3 text-xs text-rose-700 dark:text-rose-300 font-semibold flex items-start gap-2">
+                <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                <span id="backup-import-error-msg">Error al validar el archivo.</span>
+              </div>
+
+              <div id="backup-import-preview" class="hidden rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/50 dark:bg-emerald-950/40 p-4 space-y-3">
+                <div id="backup-import-preview-body"></div>
+                <p class="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 rounded-lg px-3 py-2 font-medium">
+                  Al confirmar, se reemplazarán todos los datos actuales en este dispositivo por los del respaldo.
+                </p>
+                <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                  <button type="button" data-action="cancel-import-backup"
+                    class="px-4 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                    Cancelar
+                  </button>
+                  <button type="button" data-action="confirm-import-backup"
+                    class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer">
+                    Confirmar e importar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 space-y-5">
+            <div class="flex items-center gap-2.5 px-0.5">
+              <div class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+                <i data-lucide="settings" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 class="text-sm font-extrabold text-slate-900 dark:text-slate-100">Preferencias</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Apariencia, moneda visual, tasa de cambio y mantenimiento.</p>
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+              <div class="space-y-1">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Apariencia</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Elige entre tema claro u oscuro. Tu preferencia se guarda automáticamente.
+                </p>
+              </div>
+              <div class="bg-slate-100 dark:bg-slate-800 p-1 rounded-xl grid grid-cols-2 gap-1 border border-slate-200/80 dark:border-slate-700">
+                <button type="button" data-action="set-theme" data-theme="light" data-theme-btn="light" data-active="true" aria-pressed="true"
+                  class="py-2 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 data-[active=true]:bg-white dark:data-[active=true]:bg-slate-700 data-[active=true]:text-emerald-700 dark:data-[active=true]:text-emerald-300 data-[active=true]:shadow-xs flex items-center justify-center gap-1.5 cursor-pointer">
+                  <i data-lucide="sun" class="w-3.5 h-3.5"></i>
+                  <span>Claro</span>
+                </button>
+                <button type="button" data-action="set-theme" data-theme="dark" data-theme-btn="dark" data-active="false" aria-pressed="false"
+                  class="py-2 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 data-[active=true]:bg-white dark:data-[active=true]:bg-slate-700 data-[active=true]:text-emerald-700 dark:data-[active=true]:text-emerald-300 data-[active=true]:shadow-xs flex items-center justify-center gap-1.5 cursor-pointer">
+                  <i data-lucide="moon" class="w-3.5 h-3.5"></i>
+                  <span>Oscuro</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
+              <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Moneda y Tasa de Cambio</h3>
+              <div class="space-y-2">
+                <span class="text-xs font-semibold text-slate-600 dark:text-slate-300 block">Moneda activa</span>
+                <div class="bg-slate-100 dark:bg-slate-800 p-1 rounded-xl grid grid-cols-2 gap-1 border border-slate-200/80 dark:border-slate-700">
+                  <button type="button" data-action="set-currency" data-currency="NIO" data-currency-btn="NIO" data-active="true" aria-pressed="true"
+                    class="py-2 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 data-[active=true]:bg-white dark:data-[active=true]:bg-slate-700 data-[active=true]:text-emerald-700 dark:data-[active=true]:text-emerald-300 data-[active=true]:shadow-xs cursor-pointer">
+                    Córdobas (C$)
+                  </button>
+                  <button type="button" data-action="set-currency" data-currency="USD" data-currency-btn="USD" data-active="false" aria-pressed="false"
+                    class="py-2 rounded-lg text-xs font-bold transition-all text-slate-500 dark:text-slate-400 data-[active=true]:bg-white dark:data-[active=true]:bg-slate-700 data-[active=true]:text-emerald-700 dark:data-[active=true]:text-emerald-300 data-[active=true]:shadow-xs cursor-pointer">
+                    Dólares ($)
+                  </button>
+                </div>
+              </div>
+              <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div>
+                  <span class="text-[11px] font-medium text-slate-400 block">Tasa actual</span>
+                  <span data-exchange-rate-label class="text-sm font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">1 $ = C$ 36.6243</span>
+                </div>
+                <button type="button" data-action="open-modal" data-modal="${ModalId.EXCHANGE_RATE}"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                  <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>
+                  <span>Cambiar tasa</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-rose-200/80 dark:border-rose-900/70 shadow-xs space-y-3">
+              <div class="space-y-1">
+                <h3 class="text-sm font-bold text-rose-700 dark:text-rose-400 flex items-center gap-2">
+                  <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                  <span>Zona de peligro</span>
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Borra todos los ingresos, gastos y metas guardados localmente en este dispositivo. Recomendamos exportar un respaldo antes.
+                </p>
+              </div>
+              <button type="button" data-action="open-modal" data-modal="${ModalId.RESET}"
+                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 text-xs font-bold rounded-xl transition-colors cursor-pointer">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                <span>Reiniciar todos los datos</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    `;
+  }
 
   bindEvents(ctx: AppViewContext): void {
     const backupFileInput = document.getElementById('backup-file-input') as HTMLInputElement | null;
@@ -102,54 +288,45 @@ export class SettingsView implements AppView {
   }
 
   render(ctx: AppViewContext): void {
-    const state = ctx.getState();
     const backupSummaryEl = document.getElementById('backup-current-summary');
     if (backupSummaryEl) {
-      const counts = BackupService.buildStateSummaryCounts(state);
+      const counts = BackupService.buildStateSummaryCounts(ctx.getLedger());
       backupSummaryEl.innerHTML = renderBackupCurrentSummaryHtml(counts);
     }
   }
 
-  handleAction(action: string, _el: HTMLElement, ctx: AppViewContext): boolean {
-    switch (action) {
-      case 'export-backup':
+  getActions(): Readonly<Record<string, ViewActionHandler>> {
+    return {
+      'export-backup': (_el, ctx) => {
         void this.handleExportBackup(ctx);
-        return true;
-      case 'copy-backup':
+      },
+      'copy-backup': (_el, ctx) => {
         void this.handleCopyBackup(ctx);
-        return true;
-      case 'validate-pasted-backup': {
+      },
+      'validate-pasted-backup': () => {
         const pasteEl = document.getElementById('backup-paste-input') as HTMLTextAreaElement | null;
         if (pasteEl) {
           this.processImportCandidate(pasteEl.value, 'Texto JSON pegado');
         }
-        return true;
-      }
-      case 'cancel-import-backup':
+      },
+      'cancel-import-backup': () => {
         this.clearPendingImport();
-        return true;
-      case 'confirm-import-backup':
+      },
+      'confirm-import-backup': (_el, ctx) => {
         this.handleConfirmImportBackup(ctx);
-        return true;
-      case 'confirm-reset':
-        ctx.resetAllFiltersAndMonth();
-        ctx.commitState(BudgetSummaryService.resetBudget(ctx.getState()));
-        ctx.closeModal(ModalId.RESET);
-        ctx.markViewsDirty();
-        ctx.refreshShell();
-        ctx.renderActiveView();
-        ctx.showToast('Presupuesto reiniciado');
-        return true;
-      default:
-        return false;
-    }
+      },
+    };
   }
 
   private async handleExportBackup(ctx: AppViewContext): Promise<void> {
     ctx.flushPendingSave();
     try {
       const filename = BackupService.buildBackupFilename(new Date());
-      const json = BackupService.serializeBackup(ctx.getState());
+      const prefs = ctx.getPreferences();
+      const json = BackupService.serializeBackup(ctx.getLedger(), {
+        displayCurrency: prefs.displayCurrency,
+        exchangeRateNioPerUsd: prefs.exchangeRateNioPerUsd,
+      });
       const mode = await exportBackupFile(filename, json);
       ctx.showToast(mode === 'shared' ? 'Respaldo listo para guardar o compartir' : `Descargado: ${filename}`);
     } catch {
@@ -159,7 +336,11 @@ export class SettingsView implements AppView {
 
   private async handleCopyBackup(ctx: AppViewContext): Promise<void> {
     ctx.flushPendingSave();
-    const json = BackupService.serializeBackup(ctx.getState());
+    const prefs = ctx.getPreferences();
+    const json = BackupService.serializeBackup(ctx.getLedger(), {
+      displayCurrency: prefs.displayCurrency,
+      exchangeRateNioPerUsd: prefs.exchangeRateNioPerUsd,
+    });
     const copied = await copyTextToClipboard(json);
     ctx.showToast(copied ? 'JSON de respaldo copiado al portapapeles' : 'No se pudo copiar el respaldo', !copied);
   }
@@ -171,23 +352,25 @@ export class SettingsView implements AppView {
       return;
     }
 
-    this.pendingImportState = result.state;
+    this.pendingImportBundle = result.bundle;
     byId('backup-import-error').classList.add('hidden');
-    byId('backup-import-preview-body').innerHTML = renderBackupImportPreviewHtml(result.preview, sourceName);
+    const previewBody = byId('backup-import-preview-body');
+    previewBody.innerHTML = renderBackupImportPreviewHtml(result.preview, sourceName);
     byId('backup-import-preview').classList.remove('hidden');
-    renderIcons();
+    renderIcons(previewBody);
   }
 
   private showImportError(message: string): void {
-    this.pendingImportState = null;
+    this.pendingImportBundle = null;
     byId('backup-import-preview').classList.add('hidden');
     byId('backup-import-error-msg').textContent = message;
-    byId('backup-import-error').classList.remove('hidden');
-    renderIcons();
+    const errorBox = byId('backup-import-error');
+    errorBox.classList.remove('hidden');
+    renderIcons(errorBox);
   }
 
   private clearPendingImport(): void {
-    this.pendingImportState = null;
+    this.pendingImportBundle = null;
     byId('backup-import-error').classList.add('hidden');
     byId('backup-import-preview').classList.add('hidden');
     const pasteEl = document.getElementById('backup-paste-input') as HTMLTextAreaElement | null;
@@ -197,16 +380,20 @@ export class SettingsView implements AppView {
   }
 
   private handleConfirmImportBackup(ctx: AppViewContext): void {
-    if (!this.pendingImportState) {
+    if (!this.pendingImportBundle) {
       return;
     }
-    const imported = BackupService.applyLocalDeviceTheme(this.pendingImportState, ctx.getState().theme);
+    const { ledger, settings } = this.pendingImportBundle;
+    // Local device theme stays untouched naturally because backups never contain theme
+    const nextPreferences = {
+      ...ctx.getPreferences(),
+      displayCurrency: settings.displayCurrency,
+      exchangeRateNioPerUsd: settings.exchangeRateNioPerUsd,
+      updatedAt: toIsoTimestamp(),
+    };
     ctx.resetAllFiltersAndMonth();
-    ctx.commitImportedState(imported);
     this.clearPendingImport();
-    ctx.markViewsDirty();
-    ctx.refreshShell();
-    ctx.renderActiveView();
+    ctx.replaceAll(ledger, nextPreferences);
     ctx.showToast('Respaldo importado correctamente');
   }
 }

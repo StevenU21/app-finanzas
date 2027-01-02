@@ -1,7 +1,8 @@
 import { ExpenseCategory, IncomeCategory } from '../domain/enums';
+import type { AppIconName } from './icons';
 
 export interface CategoryVisualStyle {
-  readonly icon: string;
+  readonly icon: AppIconName;
   readonly shortLabel: string;
   readonly colorHex: string;
   readonly badgeClass: string;

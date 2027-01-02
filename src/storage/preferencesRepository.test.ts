@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { tryParseIsoTimestamp } from '../domain/dateUtils';
 import {
   DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
-  createDefaultBudgetState,
   createDefaultDevicePreferences,
+  createDefaultLedgerData,
   type IsoTimestampString,
 } from '../domain/dtos';
 import { CurrencyCode, ThemeMode } from '../domain/enums';
@@ -56,7 +56,7 @@ describe('PreferencesRepository', () => {
 
   it('upgrades transparently from unified v4 storage without copying ledger arrays', async () => {
     const unified = {
-      ...createDefaultBudgetState(iso('2026-10-01T12:00:00.000Z')),
+      ...createDefaultLedgerData(iso('2026-10-01T12:00:00.000Z')),
       displayCurrency: CurrencyCode.USD,
       theme: ThemeMode.DARK,
       exchangeRateNioPerUsd: '36.62',

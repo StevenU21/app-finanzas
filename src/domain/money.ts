@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import type { NioDecimalString } from './dtos';
+import type { DecimalAmountString, NioDecimalString } from './dtos';
 import { CurrencyCode } from './enums';
 
 Decimal.set({
@@ -137,11 +137,11 @@ export const MoneyService = {
     return this.clampNonNegative(this.parseDecimal(raw));
   },
 
-  toNativeDecimalString(value: Decimal): string {
-    return this.quantize(value).toFixed(BASE_DECIMALS);
+  toNativeDecimalString(value: Decimal): DecimalAmountString {
+    return this.quantize(value).toFixed(BASE_DECIMALS) as DecimalAmountString;
   },
 
-  toNonNegativeNativeString(raw: string | number | null | undefined): string {
+  toNonNegativeNativeString(raw: string | number | null | undefined): DecimalAmountString {
     return this.toNativeDecimalString(this.toNonNegativeDecimal(raw));
   },
 
@@ -153,12 +153,8 @@ export const MoneyService = {
     return this.toBaseNioString(this.toNonNegativeDecimal(raw));
   },
 
-  sumNonNegative<T>(items: readonly T[], selector: (item: T) => string): Decimal {
-    let total = ZERO;
-    for (const item of items) {
-      total = total.plus(this.toNonNegativeDecimal(selector(item)));
-    }
-    return total;
+  formatTrimmedDecimal(value: Decimal): string {
+    return this.quantize(value).toFixed(BASE_DECIMALS).replace(/\.?0+$/, '');
   },
 
   toBaseNio(displayAmount: Decimal, currency: CurrencyCode, rateNioPerUsd: Decimal): NioDecimalString {

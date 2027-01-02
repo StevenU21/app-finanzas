@@ -1,0 +1,41 @@
+import { EXPENSE_CATEGORY_CATALOG } from '../../domain/categories';
+import { ExpenseCategory, ModalId, TabId } from '../../domain/enums';
+import { ExpenseService } from '../../domain/expenseService';
+import { EXPENSE_CATEGORY_STYLES } from '../categoryStyles';
+import { renderCategoryPickerGridHtml, TransactionModal } from './transactionModal';
+
+export function renderExpenseCategoryPickerGridHtml(selectedCategory: ExpenseCategory): string {
+  return renderCategoryPickerGridHtml(
+    EXPENSE_CATEGORY_CATALOG,
+    EXPENSE_CATEGORY_STYLES,
+    selectedCategory,
+    'pick-daily-category',
+    'rose',
+  );
+}
+
+export class ExpenseModal extends TransactionModal<ExpenseCategory> {
+  constructor() {
+    super({
+      modalId: ModalId.ADD_DAILY_EXPENSE,
+      targetTab: TabId.GASTOS,
+      prefix: 'daily-expense',
+      categoryGridId: 'daily-category-grid',
+      accent: 'rose',
+      ariaLabel: 'Registrar gasto',
+      title: 'Registrar Gasto',
+      amountLabel: 'Monto gastado',
+      accountSectionLabel: 'Pagar con',
+      submitLabel: 'Guardar Gasto',
+      showAvailableBalance: true,
+      defaultCategory: ExpenseCategory.ALIMENTACION,
+      pickCategoryAction: 'pick-daily-category',
+      pickAccountAction: 'pick-expense-account',
+      catalog: EXPENSE_CATEGORY_CATALOG,
+      styles: EXPENSE_CATEGORY_STYLES,
+      createTransaction: (ledger, dto, globalExchangeRate) =>
+        ExpenseService.addDailyExpense(ledger, dto, globalExchangeRate),
+      successToast: (detail) => `Gasto "${detail}" registrado`,
+    });
+  }
+}

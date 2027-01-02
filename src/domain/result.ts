@@ -1,5 +1,3 @@
-import type Decimal from 'decimal.js';
-
 export type DomainResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: string };
@@ -18,8 +16,4 @@ export function createDomainId(prefix: string): string {
   }
   const randomSuffix = Math.random().toString(36).slice(2, 10);
   return `${prefix}-${Date.now()}-${randomSuffix}`;
-}
-
-export function formatOriginDecimal(value: Decimal): string {
-  return value.toFixed(4).replace(/\.?0+$/, '');
 }

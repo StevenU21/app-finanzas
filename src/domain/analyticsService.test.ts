@@ -3,13 +3,20 @@ import { AnalyticsService } from './analyticsService';
 import { BudgetSummaryService } from './budgetSummaryService';
 import { EXPENSE_CATEGORIES } from './categories';
 import { isoToLocalMonthKey, shiftMonthKey, toIsoTimestamp, tryParseIsoTimestamp, tryParseMonthKey } from './dateUtils';
-import { createDefaultBudgetState, type IsoTimestampString, type MonthKey } from './dtos';
-import { ExpenseCategory, IncomeCategory } from './enums';
+import {
+  createDefaultLedgerData,
+  DEFAULT_EXCHANGE_RATE_NIO_PER_USD,
+  type IsoTimestampString,
+  type MonthKey,
+} from './dtos';
+import { CurrencyCode, ExpenseCategory, IncomeCategory } from './enums';
 import { ExpenseService } from './expenseService';
 import { GoalService } from './goalService';
 import { INCOME_CATEGORIES } from './incomeCategories';
 import { IncomeService } from './incomeService';
 import { MoneyService } from './money';
+
+const RATE = DEFAULT_EXCHANGE_RATE_NIO_PER_USD;
 
 function mk(raw: string): MonthKey {
   const parsed = tryParseMonthKey(raw);
@@ -40,119 +47,130 @@ describe('dateUtils', () => {
 });
 
 describe('AnalyticsService - Expenses', () => {
-  it('computes 10-category breakdown with exact Decimal totals and percentages', () => {
+  it('computes category breakdown with exact Decimal totals and percentages', () => {
+    const refNow = new Date(2026, 10, 28, 12, 0, 0);
     const nowIso = iso('2026-11-28T12:00:00.000Z');
-    let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+    let ledger = createDefaultLedgerData(nowIso);
 
-    state = unwrap(
+    ledger = unwrap(
       IncomeService.addVariableIncome(
-        state,
+        ledger,
         { detail: 'Fondo', amountDisplay: '10000', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
+        RATE,
         nowIso,
       ),
     );
 
-    state = unwrap(
+    ledger = unwrap(
       ExpenseService.addDailyExpense(
-        state,
+        ledger,
         {
           detail: 'Supermercado',
           amountDisplay: '3996',
           category: ExpenseCategory.ALIMENTACION,
           occurredAtIso: toIsoTimestamp(new Date(2026, 10, 5, 10, 0, 0)),
         },
+        RATE,
         nowIso,
       ),
     );
-    state = unwrap(
+    ledger = unwrap(
       ExpenseService.addDailyExpense(
-        state,
+        ledger,
         {
           detail: 'Gasolina',
           amountDisplay: '600',
           category: ExpenseCategory.COMBUSTIBLE,
           occurredAtIso: toIsoTimestamp(new Date(2026, 10, 8, 16, 0, 0)),
         },
+        RATE,
         nowIso,
       ),
     );
-    state = unwrap(
+    ledger = unwrap(
       ExpenseService.addDailyExpense(
-        state,
+        ledger,
         {
           detail: 'Tarjeta',
           amountDisplay: '2430',
           category: ExpenseCategory.DEUDAS,
           occurredAtIso: toIsoTimestamp(new Date(2026, 10, 12, 11, 0, 0)),
         },
+        RATE,
         nowIso,
       ),
     );
 
-    const breakdown = AnalyticsService.calculateCategoryBreakdown(state.dailyExpenses, mk('2026-11'));
-    expect(breakdown).toHaveLength(EXPENSE_CATEGORIES.length);
-    expect(breakdown[0]?.category).toBe(ExpenseCategory.ALIMENTACION);
-    expect(breakdown[0]?.totalNio).toBe('3996.0000');
-    expect(breakdown[0]?.percent).toBe(56.9);
-    expect(breakdown[1]?.category).toBe(ExpenseCategory.DEUDAS);
-    expect(breakdown[2]?.category).toBe(ExpenseCategory.COMBUSTIBLE);
+    const dashboard = AnalyticsService.calculateMonthDashboard(ledger, mk('2026-11'), refNow);
+    expect(dashboard.categories).toHaveLength(EXPENSE_CATEGORIES.length);
+    expect(dashboard.categories[0]?.category).toBe(ExpenseCategory.ALIMENTACION);
+    expect(dashboard.categories[0]?.totalNio).toBe('3996.0000');
+    expect(dashboard.categories[0]?.percent).toBe(56.9);
+    expect(dashboard.categories[1]?.category).toBe(ExpenseCategory.DEUDAS);
+    expect(dashboard.categories[2]?.category).toBe(ExpenseCategory.COMBUSTIBLE);
   });
 
   it('produces 6 consecutive monthly comparison points combining expenses and goal contributions', () => {
     const refNow = new Date(2026, 10, 20, 12, 0, 0);
     const nowIso = toIsoTimestamp(refNow);
-    let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+    let ledger = createDefaultLedgerData(nowIso);
 
-    state = unwrap(
+    ledger = unwrap(
       IncomeService.addVariableIncome(
-        state,
+        ledger,
         { detail: 'Fondo', amountDisplay: '10000', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
+        RATE,
         nowIso,
       ),
     );
 
-    state = unwrap(
+    ledger = unwrap(
       GoalService.addGoal(
-        state,
+        ledger,
         { name: 'Moto', targetDisplay: '90000', monthlyDisplay: '', savedDisplay: '0' },
+        RATE,
+        CurrencyCode.NIO,
         nowIso,
       ),
     );
-    const goalId = state.goals[0]!.id;
-    state = unwrap(
+    const goalId = ledger.goals[0]!.id;
+    ledger = unwrap(
       GoalService.addContributionToGoal(
-        state,
+        ledger,
         { goalId, amountDisplay: '500', occurredAtIso: nowIso },
+        RATE,
         nowIso,
       ),
-    ).state;
+    ).ledger;
 
-    state = unwrap(
+    ledger = unwrap(
       ExpenseService.addDailyExpense(
-        state,
+        ledger,
         {
           detail: 'Almuerzos Oct',
           amountDisplay: '1000',
           category: ExpenseCategory.ALIMENTACION,
           occurredAtIso: toIsoTimestamp(new Date(2026, 9, 15, 12, 0, 0)),
         },
+        RATE,
         nowIso,
       ),
     );
-    state = unwrap(
+    ledger = unwrap(
       ExpenseService.addDailyExpense(
-        state,
+        ledger,
         {
           detail: 'Almuerzos Nov',
           amountDisplay: '1250',
           category: ExpenseCategory.ALIMENTACION,
           occurredAtIso: toIsoTimestamp(new Date(2026, 10, 10, 12, 0, 0)),
         },
+        RATE,
         nowIso,
       ),
     );
 
-    const dashboard = AnalyticsService.calculateMonthDashboard(state, mk('2026-11'), refNow);
+    const dashboard = AnalyticsService.calculateMonthDashboard(ledger, mk('2026-11'), refNow);
     expect(dashboard.monthlySeries).toHaveLength(6);
     expect(dashboard.monthlySeries.map((p) => p.monthKey)).toEqual([
       '2026-06',
@@ -174,68 +192,81 @@ describe('AnalyticsService - Incomes', () => {
   it('aggregates incomes by category and builds 6-month series with delta %', () => {
     const refNow = new Date(2026, 10, 20, 12, 0, 0);
     const nowIso = toIsoTimestamp(refNow);
-    let state = BudgetSummaryService.resetBudget(createDefaultBudgetState(nowIso), nowIso);
+    let ledger = createDefaultLedgerData(nowIso);
 
-    state = unwrap(
+    ledger = unwrap(
       IncomeService.addVariableIncome(
-        state,
+        ledger,
         {
           detail: 'Salario',
           amountDisplay: '20000',
           category: IncomeCategory.SALARIO,
           occurredAtIso: toIsoTimestamp(new Date(2026, 10, 1, 12, 0, 0)),
         },
+        RATE,
         nowIso,
       ),
     );
-    state = unwrap(
+    ledger = unwrap(
       IncomeService.addVariableIncome(
-        state,
+        ledger,
         {
           detail: 'Proyecto web',
           amountDisplay: '2000',
           category: IncomeCategory.FREELANCE,
           occurredAtIso: toIsoTimestamp(new Date(2026, 9, 10, 12, 0, 0)),
         },
+        RATE,
         nowIso,
       ),
     );
-    state = unwrap(
+    ledger = unwrap(
       IncomeService.addVariableIncome(
-        state,
+        ledger,
         {
           detail: 'Regalo',
           amountDisplay: '3000',
           category: IncomeCategory.REGALOS,
           occurredAtIso: toIsoTimestamp(new Date(2026, 10, 5, 12, 0, 0)),
         },
+        RATE,
         nowIso,
       ),
     );
-    state = unwrap(
+    ledger = unwrap(
       IncomeService.addVariableIncome(
-        state,
+        ledger,
         {
           detail: 'Abono préstamo',
           amountDisplay: '2000',
           category: IncomeCategory.ABONOS,
           occurredAtIso: toIsoTimestamp(new Date(2026, 10, 15, 12, 0, 0)),
         },
+        RATE,
         nowIso,
       ),
     );
 
-    const dashboard = AnalyticsService.calculateIncomeDashboard(state, mk('2026-11'), refNow);
+    const dashboard = AnalyticsService.calculateIncomeDashboard(ledger, mk('2026-11'), refNow);
     expect(dashboard.categories).toHaveLength(INCOME_CATEGORIES.length);
     expect(dashboard.totalNio).toBe('25000.0000');
     expect(dashboard.transactionCount).toBe(3);
-    expect(dashboard.previousMonthTotalNio).toBe('2000.0000');
+    expect(dashboard.averagePerMovementNio).toBe('8333.3333');
     expect(dashboard.vsPreviousMonthPct).toBe(1150);
     expect(dashboard.topCategory?.category).toBe(IncomeCategory.SALARIO);
     expect(dashboard.topCategory?.percent).toBe(80);
     expect(dashboard.monthlySeries).toHaveLength(6);
 
-    const recent = AnalyticsService.getRecentMonthlyActivity(state, mk('2026-11'), 2);
+    expect(AnalyticsService.countMonthTransactions(ledger, mk('2026-11'))).toEqual({
+      incomes: 3,
+      expenses: 0,
+    });
+    expect(AnalyticsService.countMonthTransactions(ledger, mk('2026-10'))).toEqual({
+      incomes: 1,
+      expenses: 0,
+    });
+
+    const recent = AnalyticsService.getRecentMonthlyActivity(ledger, mk('2026-11'), 2);
     expect(recent).toHaveLength(2);
     expect('badgeClass' in recent[0]!).toBe(false);
     expect('categoryIcon' in recent[0]!).toBe(false);
@@ -247,9 +278,9 @@ describe('AnalyticsService - Incomes', () => {
 
   it('keeps 6-month chart anchored to current month when inspecting a recent past month', () => {
     const decNow = new Date(2026, 11, 27, 12, 0, 0);
-    const state = BudgetSummaryService.resetBudget(createDefaultBudgetState(toIsoTimestamp(decNow)), toIsoTimestamp(decNow));
+    const ledger = createDefaultLedgerData(toIsoTimestamp(decNow));
 
-    const expDashboard = AnalyticsService.calculateMonthDashboard(state, mk('2026-11'), decNow);
+    const expDashboard = AnalyticsService.calculateMonthDashboard(ledger, mk('2026-11'), decNow);
     expect(expDashboard.monthlySeries.map((p) => p.monthKey)).toEqual([
       '2026-07',
       '2026-08',
@@ -259,7 +290,7 @@ describe('AnalyticsService - Incomes', () => {
       '2026-12',
     ]);
 
-    const incDashboard = AnalyticsService.calculateIncomeDashboard(state, mk('2026-11'), decNow);
+    const incDashboard = AnalyticsService.calculateIncomeDashboard(ledger, mk('2026-11'), decNow);
     expect(incDashboard.monthlySeries.map((p) => p.monthKey)).toEqual([
       '2026-07',
       '2026-08',
@@ -275,74 +306,77 @@ describe('AnalyticsService - MTD Accuracy & Resilience', () => {
   it('uses fair Month-to-Date comparison for current month and returns null dailyAverageNio for future months', () => {
     const nov10 = new Date(2026, 10, 10, 12, 0, 0);
     const nowIso = toIsoTimestamp(nov10);
-    let state = createDefaultBudgetState(nowIso);
+    let ledger = createDefaultLedgerData(nowIso);
 
-    state = unwrap(
+    ledger = unwrap(
       IncomeService.addVariableIncome(
-        state,
+        ledger,
         { detail: 'Fondo', amountDisplay: '20000', category: IncomeCategory.SALARIO, occurredAtIso: nowIso },
+        RATE,
         nowIso,
       ),
     );
 
-    state = unwrap(
+    ledger = unwrap(
       ExpenseService.addDailyExpense(
-        state,
+        ledger,
         {
           detail: 'Super Oct temprano',
           amountDisplay: '1000',
           category: ExpenseCategory.ALIMENTACION,
           occurredAtIso: toIsoTimestamp(new Date(2026, 9, 5, 10, 0, 0)),
         },
+        RATE,
         nowIso,
       ),
     );
-    state = unwrap(
+    ledger = unwrap(
       ExpenseService.addDailyExpense(
-        state,
+        ledger,
         {
           detail: 'Viaje Oct tardío',
           amountDisplay: '5000',
           category: ExpenseCategory.TRANSPORTE,
           occurredAtIso: toIsoTimestamp(new Date(2026, 9, 28, 10, 0, 0)),
         },
+        RATE,
         nowIso,
       ),
     );
-    state = unwrap(
+    ledger = unwrap(
       ExpenseService.addDailyExpense(
-        state,
+        ledger,
         {
           detail: 'Super Nov',
           amountDisplay: '1200',
           category: ExpenseCategory.ALIMENTACION,
           occurredAtIso: toIsoTimestamp(new Date(2026, 10, 8, 10, 0, 0)),
         },
+        RATE,
         nowIso,
       ),
     );
 
-    const currentDashboard = AnalyticsService.calculateMonthDashboard(state, mk('2026-11'), nov10);
+    const currentDashboard = AnalyticsService.calculateMonthDashboard(ledger, mk('2026-11'), nov10);
     expect(currentDashboard.comparisonCutoffDay).toBe(10);
-    expect(currentDashboard.previousMonthDailyTotalNio).toBe('1000.0000');
     expect(currentDashboard.vsPreviousMonthPct).toBe(20);
     expect(currentDashboard.dailyAverageNio).toBe('120.0000');
 
-    const futureDashboard = AnalyticsService.calculateMonthDashboard(state, mk('2026-12'), nov10);
+    const futureDashboard = AnalyticsService.calculateMonthDashboard(ledger, mk('2026-12'), nov10);
     expect(futureDashboard.dailyAverageNio).toBeNull();
     expect(futureDashboard.comparisonCutoffDay).toBeNull();
   });
 
-  it('returns null for invalid ISO dates and ignores corrupted records in monthly and cumulative totals', () => {
+  it('returns null for invalid ISO dates and ignores corrupted records in monthly totals', () => {
     expect(isoToLocalMonthKey('invalid-date')).toBeNull();
     const validIso = iso('2026-11-10T12:00:00.000Z');
-    const state = {
-      ...createDefaultBudgetState(validIso),
+    const ledger = {
+      ...createDefaultLedgerData(validIso),
       dailyExpenses: [
         {
           id: 'corrupt-1',
           accountId: 'acc-cash-default',
-          accountAmount: '999.0000',
+          accountAmount: MoneyService.toNonNegativeNativeString('999'),
           detail: 'Fecha rota',
           amountNio: MoneyService.toNonNegativeNioString('999'),
           category: ExpenseCategory.ALIMENTACION,
@@ -353,9 +387,8 @@ describe('AnalyticsService - MTD Accuracy & Resilience', () => {
       ],
     };
 
-    expect(AnalyticsService.calculateMonthDailyTotalNio(state.dailyExpenses, mk('2026-11'))).toBe('0.0000');
-    const summary = BudgetSummaryService.calculateSummary(state, new Date(2026, 10, 10, 12, 0, 0));
+    expect(AnalyticsService.calculateMonthDailyTotalNio(ledger.dailyExpenses, mk('2026-11'))).toBe('0.0000');
+    const summary = BudgetSummaryService.calculateSummary(ledger, RATE, new Date(2026, 10, 10, 12, 0, 0));
     expect(summary.totalDailyExpensesNio).toBe('0.0000');
-    expect(summary.cumulativeExpensesNio).toBe('0.0000');
   });
 });
